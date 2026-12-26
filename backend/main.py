@@ -13,7 +13,8 @@ from seeder import seed_initial_data
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./panensync.db")
+default_db = "sqlite:////tmp/panensync.db" if os.getenv("VERCEL") else "sqlite:///./panensync.db"
+DATABASE_URL = os.getenv("DATABASE_URL", default_db)
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base.metadata.create_all(bind=engine)
