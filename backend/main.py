@@ -2,14 +2,14 @@ import os
 import uuid
 from datetime import datetime
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from dotenv import load_dotenv
 
-from models import Base, Inventory, AgentSession, AgentLog, NegotiationOffer, B2BBuyer
+from models import Base, Inventory, AgentSession, AgentLog, NegotiationOffer, B2BBuyer, MarketPrice
 from seeder import seed_initial_data
 from pricing_tools import get_market_trend, calculate_dynamic_price
 
@@ -46,10 +46,17 @@ def get_db():
     finally:
         db.close()
 
+class InventoryCreate(BaseModel):
+    commodity_name: str
+    stock_kg: float
+    cost_price_per_kg: float
+    current_price_per_kg: float
+    shelf_life_days: int
+
 class TriggerRequest(BaseModel):
-    min_margin_pct: float = 10.0          # Guardrail 1: Batas profit minimal (%)
-    auto_approve_limit: float = 500000.0  # Guardrail 2: Batas nilai transaksi otonom (Rp)
-    market_shock: bool = False            # Mode simulasi guncangan harga pasar
+    min_margin_pct: float = 10.0
+    auto_approve_limit: float = 500000.0
+    market_shock: bool = False
 
 class ApprovalRequest(BaseModel):
     action: str
@@ -66,7 +73,7 @@ def execute_panensync_workflow(
     try:
         item = db.query(Inventory).filter(Inventory.id == inventory_id).first()
         
-        # --- AGEN 1: MataPasar (Audit Pasar SISKAPERBAPO Jatim) ---
+        # --- AGEN 1: MataPasar ---
         trend_data = get_market_trend(item.commodity_name)
         if market_shock:
             trend_data["trend"] = "TURUN"
@@ -74,23 +81,22 @@ def execute_panensync_workflow(
 
         db.add(AgentLog(
             session_id=session_id,
-            agent_name="MataPasar (Analyst Agent)",
-            step_title="Audit Stok & Harga SISKAPERBAPO Jatim",
+            agent_name="MataPasar (Pemantau Harga)",
+            step_title="Cek Stok & Harga Pasar SISKAPERBAPO Jatim",
             reasoning=(
-                f"Mendeteksi {item.commodity_name} ({item.stock_kg} kg) sisa umur simpan {item.shelf_life_days} hari. "
+                f"Stok {item.commodity_name} ({item.stock_kg} kg) tinggal tahan {item.shelf_life_days} hari lagi. "
                 f"Harga pasar Jatim Rp{trend_data['latest_market_price']:,.0f}/kg (Tren: {trend_data['trend']} {trend_data['change_percent']}%)."
             ),
-            tool_used="get_market_trend"
+            tool_used="cek_harga_pasar"
         ))
 
-        # --- AGEN 2: JuruHitung (Formula Optimasi & Cek Guardrail Pedagang) ---
+        # --- AGEN 2: JuruHitung ---
         pricing = calculate_dynamic_price(
             cost_price=item.cost_price_per_kg,
             current_price=item.current_price_per_kg,
             shelf_life_days=item.shelf_life_days,
             market_trend=trend_data["trend"]
         )
-        # Terapkan guardrail margin minimal dari slider pedagang
         guardrail_floor = round(item.cost_price_per_kg * (1 + min_margin_pct / 100), -2)
         final_price = max(pricing["recommended_price"], guardrail_floor)
         actual_margin_pct = round(((final_price - item.cost_price_per_kg) / item.cost_price_per_kg) * 100, 1)
@@ -99,16 +105,16 @@ def execute_panensync_workflow(
 
         db.add(AgentLog(
             session_id=session_id,
-            agent_name="JuruHitung (Pricing Agent)",
-            step_title="Kalkulasi Formula Utilitas & Guardrail Margin",
+            agent_name="JuruHitung (Penghitung Diskon)",
+            step_title="Hitung Harga Promo Aman",
             reasoning=(
-                f"Formula diskon menetapkan harga Rp{final_price:,.0f}/kg untuk paket {bundle_kg} kg "
-                f"(Margin bersih {actual_margin_pct}% vs batas minimal pedagang {min_margin_pct}%)."
+                f"Harga promo ditetapkan Rp{final_price:,.0f}/kg untuk paket {bundle_kg} kg. "
+                f"Keuntungan bersih {actual_margin_pct}% tetap aman di atas batas minimal Anda (+{min_margin_pct}%)."
             ),
-            tool_used="calculate_dynamic_price"
+            tool_used="hitung_harga_promo"
         ))
 
-        # --- AGEN 3: JuruTawar (Pencocokan Mitra & Keputusan Otonomi vs HITL) ---
+        # --- AGEN 3: JuruTawar ---
         buyer = db.query(B2BBuyer).filter(
             B2BBuyer.preferred_commodities.contains(item.commodity_name)
         ).first()
@@ -121,23 +127,26 @@ def execute_panensync_workflow(
             offer_status = "AUTO_APPROVED"
             item.stock_kg = max(0, item.stock_kg - bundle_kg)
             hitl_reason = (
-                f"AUTO-APPROVED: Nilai transaksi Rp{total_rev:,.0f} berada di bawah batas otonom "
-                f"Rp{auto_approve_limit:,.0f} & margin aman. Kontrak B2B langsung dieksekusi ke {buyer_name}."
+                f"LANGSUNG DEAL: Total transaksi Rp{totalRev:,.0f} masih di bawah batas otomatis Anda "
+                f"(Rp{auto_approve_limit:,.0f}). Nota langsung dikirim ke {buyer_name}."
+            ) if False else (
+                f"LANGSUNG DEAL: Total transaksi Rp{total_rev:,.0f} masih di bawah batas otomatis Anda "
+                f"(Rp{auto_approve_limit:,.0f}). Nota langsung dikirim ke {buyer_name}."
             )
         else:
             decision_status = "WAITING_APPROVAL"
             offer_status = "PENDING"
             hitl_reason = (
-                f"INTERVENSI MANUSIA DIPERLUKAN: Nilai transaksi Rp{total_rev:,.0f} melebihi batas otonom "
-                f"Rp{auto_approve_limit:,.0f}. Menunggu persetujuan pedagang sebelum mengirim ke {buyer_name}."
+                f"PERLU IZIN ANDA: Total transaksi Rp{total_rev:,.0f} melebihi batas otomatis Anda "
+                f"(Rp{auto_approve_limit:,.0f}). Menunggu persetujuan sebelum dikirim ke {buyer_name}."
             )
 
         db.add(AgentLog(
             session_id=session_id,
-            agent_name="JuruTawar (Negotiation Agent)",
-            step_title="Evaluasi Kebijakan Otonomi & Draf B2B",
+            agent_name="JuruTawar (Asisten Penawaran)",
+            step_title="Cek Aturan Izin Penjual & Siapkan Nota",
             reasoning=hitl_reason,
-            tool_used="evaluate_hitl_policy"
+            tool_used="cek_batas_izin"
         ))
 
         offer = NegotiationOffer(
@@ -147,9 +156,8 @@ def execute_panensync_workflow(
             bundle_quantity_kg=bundle_kg,
             total_revenue=total_rev,
             draft_message=(
-                f"Yth. {buyer_name}, PanenSync AI menawarkan kontrak pasokan cepat {bundle_kg} kg "
-                f"{item.commodity_name} segar dengan harga grosir Rp{final_price:,.0f}/kg "
-                f"(Total: Rp{total_rev:,.0f}). Berlaku hari ini."
+                f"Halo {buyer_name}, ada paket grosir {bundle_kg} kg {item.commodity_name} segar "
+                f"dengan harga khusus Rp{final_price:,.0f}/kg (Total Rp{total_rev:,.0f}) khusus hari ini."
             ),
             approval_status=offer_status
         )
@@ -173,6 +181,30 @@ def list_inventory(db: Session = Depends(get_db)):
         items = db.query(Inventory).all()
     return items
 
+@app.post("/api/inventory")
+def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
+    new_item = Inventory(
+        commodity_name=payload.commodity_name,
+        stock_kg=payload.stock_kg,
+        cost_price_per_kg=payload.cost_price_per_kg,
+        current_price_per_kg=payload.current_price_per_kg,
+        shelf_life_days=payload.shelf_life_days,
+        freshness_score=0.90 if payload.shelf_life_days > 3 else 0.75,
+        updated_at=datetime.utcnow()
+    )
+    db.add(new_item)
+    db.commit()
+    db.refresh(new_item)
+    return new_item
+
+@app.get("/api/market-prices")
+def list_market_prices(db: Session = Depends(get_db)):
+    prices = db.query(MarketPrice).all()
+    if not prices:
+        seed_initial_data(db, force_reset=False)
+        prices = db.query(MarketPrice).all()
+    return prices
+
 @app.post("/api/demo/reset")
 def reset_demo_data(db: Session = Depends(get_db)):
     seed_initial_data(db, force_reset=True)
@@ -193,7 +225,6 @@ def trigger_agent(
     db.add(new_session)
     db.commit()
     
-    # Jalankan langsung secara sinkron agar respons di Vercel serverless instan tanpa cold-start delay
     execute_panensync_workflow(
         session_id=session_id,
         inventory_id=inventory_id,
@@ -247,10 +278,10 @@ def approve_offer(session_id: str, payload: ApprovalRequest, db: Session = Depen
     
     final_log = AgentLog(
         session_id=session_id,
-        agent_name="JuruTawar (Negotiation Agent)",
-        step_title="Kontrak B2B Disetujui & Invoice Diterbitkan",
-        reasoning=f"Pedagang menyetujui harga Rp{offer.proposed_price_per_kg:,.0f}/kg. Invoice digital diterbitkan ke {offer.buyer_name}.",
-        tool_used="issue_b2b_invoice"
+        agent_name="JuruTawar (Asisten Penawaran)",
+        step_title="Nota Disetujui & Stok Lapak Dikurangi",
+        reasoning=f"Anda menyetujui harga Rp{offer.proposed_price_per_kg:,.0f}/kg. Nota dikirim ke {offer.buyer_name}.",
+        tool_used="kirim_nota_grosir"
     )
     db.add(final_log)
     db.commit()
