@@ -1,20 +1,25 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Sprout,
+  RefreshCw,
   Bot,
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  RefreshCw,
-  Send,
   Sparkles,
-  Clock,
-  Store,
+  Send,
+  Package,
+  ShieldCheck,
+  Sliders,
+  Zap,
+  FileText,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://vercel.app";
 
 interface InventoryItem {
   id: number;
@@ -27,14 +32,14 @@ interface InventoryItem {
 }
 
 interface AgentLog {
-  id: number;
+  id?: number;
   agent_name: string;
   step_title: string;
   reasoning: string;
   tool_used?: string;
 }
 
-interface NegotiationOffer {
+interface Offer {
   buyer_name: string;
   proposed_price_per_kg: number;
   bundle_quantity_kg: number;
@@ -43,249 +48,464 @@ interface NegotiationOffer {
   approval_status: string;
 }
 
-interface AgentSession {
-  session_id: string;
-  status: "RUNNING" | "WAITING_APPROVAL" | "APPROVED" | "REJECTED";
-  logs: AgentLog[];
-  offer: NegotiationOffer | null;
-}
-
 const FALLBACK_INVENTORY: InventoryItem[] = [
   {
     id: 1,
-    commodity_name: "Cabai Rawit Merah",
-    stock_kg: 50,
-    cost_price_per_kg: 32000,
-    current_price_per_kg: 45000,
+    commodity_name: "Cabe Rawit Merah",
+    stock_kg: 40,
+    cost_price_per_kg: 45000,
+    current_price_per_kg: 61600,
     shelf_life_days: 2,
-    freshness_score: 40,
+    freshness_score: 0.75,
   },
   {
     id: 2,
-    commodity_name: "Bawang Merah Brebes",
-    stock_kg: 120,
-    cost_price_per_kg: 24000,
-    current_price_per_kg: 34000,
-    shelf_life_days: 6,
-    freshness_score: 85,
+    commodity_name: "Cabe Merah Besar",
+    stock_kg: 55,
+    cost_price_per_kg: 46000,
+    current_price_per_kg: 62000,
+    shelf_life_days: 2,
+    freshness_score: 0.78,
   },
   {
     id: 3,
-    commodity_name: "Tomat Merah Segar",
-    stock_kg: 80,
-    cost_price_per_kg: 8000,
-    current_price_per_kg: 13000,
+    commodity_name: "Buncis",
+    stock_kg: 35,
+    cost_price_per_kg: 9500,
+    current_price_per_kg: 13600,
     shelf_life_days: 3,
-    freshness_score: 55,
+    freshness_score: 0.8,
+  },
+  {
+    id: 4,
+    commodity_name: "Tomat",
+    stock_kg: 60,
+    cost_price_per_kg: 11500,
+    current_price_per_kg: 17200,
+    shelf_life_days: 3,
+    freshness_score: 0.82,
+  },
+  {
+    id: 5,
+    commodity_name: "Bawang Merah",
+    stock_kg: 100,
+    cost_price_per_kg: 23000,
+    current_price_per_kg: 31500,
+    shelf_life_days: 14,
+    freshness_score: 0.95,
   },
 ];
 
 export default function PanenSyncDashboard() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
-  const [loadingInv, setLoadingInv] = useState<boolean>(true);
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [apiConnected, setApiConnected] = useState<boolean>(true);
+
+  // Guardrail Controls (Human-in-the-Loop Policy)
+  const [minMarginPct, setMinMarginPct] = useState<number>(10);
+  const [autoApproveLimit, setAutoApproveLimit] = useState<number>(500000);
+
+  // Agent Execution State
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [sessionData, setSessionData] = useState<AgentSession | null>(null);
+  const [activeCommodity, setActiveCommodity] = useState<string>("");
+  const [sessionStatus, setSessionStatus] = useState<string>("IDLE");
+  const [logs, setLogs] = useState<AgentLog[]>([]);
+  const [offer, setOffer] = useState<Offer | null>(null);
   const [editedPrice, setEditedPrice] = useState<number>(0);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 4000);
-  };
+  const [submittingApproval, setSubmittingApproval] = useState(false);
 
   const fetchInventory = async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+
     try {
-      setLoadingInv(true);
-      const res = await fetch(`${API_URL}/api/inventory`);
-      if (!res.ok) throw new Error("Gagal mengambil data inventori");
+      const res = await fetch(`${API_URL}/api/inventory`, {
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      if (!res.ok) throw new Error("API Error");
       const data = await res.json();
-      setInventory(data);
+      setInventory(data.length > 0 ? data : FALLBACK_INVENTORY);
+      setApiConnected(true);
     } catch {
+      clearTimeout(timeoutId);
       setInventory(FALLBACK_INVENTORY);
-      showToast("Mode Preview: Backend Ray belum aktif, menampilkan data simulasi lokal.");
+      setApiConnected(false);
     } finally {
-      setLoadingInv(false);
+      setLoadingInit(false);
     }
   };
 
   useEffect(() => {
     fetchInventory();
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
   }, []);
 
-  const handleTriggerAgent = async (item: InventoryItem) => {
-    if (pollingRef.current) clearInterval(pollingRef.current);
-    setSessionData(null);
-    setIsSubmitting(true);
+  const handleTriggerAgent = async (
+    item: InventoryItem,
+    isMarketShock: boolean = false,
+  ) => {
+    setSessionStatus("RUNNING");
+    setActiveCommodity(item.commodity_name);
+    setLogs([]);
+    setOffer(null);
 
     try {
       const res = await fetch(`${API_URL}/api/agent/trigger/${item.id}`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          min_margin_pct: minMarginPct,
+          auto_approve_limit: autoApproveLimit,
+          market_shock: isMarketShock,
+        }),
       });
-      if (!res.ok) throw new Error("Gagal memicu agen");
+      if (!res.ok) throw new Error("Trigger failed");
       const data = await res.json();
       setActiveSessionId(data.session_id);
-
-      pollingRef.current = setInterval(async () => {
-        const pollRes = await fetch(`${API_URL}/api/agent/session/${data.session_id}`);
-        if (pollRes.ok) {
-          const sData: AgentSession = await pollRes.json();
-          setSessionData(sData);
-
-          if (sData.status !== "RUNNING") {
-            if (pollingRef.current) clearInterval(pollingRef.current);
-            setIsSubmitting(false);
-            if (sData.offer) {
-              setEditedPrice(sData.offer.proposed_price_per_kg);
-            }
-          }
-        }
-      }, 1500);
+      setLogs(data.logs || []);
+      setSessionStatus(data.status);
+      if (data.offer) {
+        setOffer(data.offer);
+        setEditedPrice(data.offer.proposed_price_per_kg);
+      }
+      if (data.status === "APPROVED") {
+        await fetchInventory();
+      }
     } catch {
-      setIsSubmitting(false);
-      showToast("Backend Ray belum aktif. Nyalakan server FastAPI untuk menjalankan agen AI.");
+      // Offline resilient simulation jika backend cold-start
+      const floorPrice = Math.round(
+        item.cost_price_per_kg * (1 + minMarginPct / 100),
+      );
+      const promoPrice = Math.max(
+        Math.round(item.current_price_per_kg * 0.8),
+        floorPrice,
+      );
+      const bundleKg = Math.max(5, Math.round(item.stock_kg * 0.5));
+      const totalRev = promoPrice * bundleKg;
+      const isAuto = totalRev <= autoApproveLimit;
+
+      setLogs([
+        {
+          agent_name: "MataPasar (Analyst Agent)",
+          step_title: "Audit Stok & Harga SISKAPERBAPO Jatim",
+          reasoning: `Mendeteksi ${item.commodity_name} (${item.stock_kg} kg) sisa umur simpan ${item.shelf_life_days} hari.`,
+          tool_used: "get_market_trend",
+        },
+        {
+          agent_name: "JuruHitung (Pricing Agent)",
+          step_title: "Kalkulasi Formula Utilitas & Guardrail Margin",
+          reasoning: `Menetapkan harga grosir Rp${promoPrice.toLocaleString("id-ID")}/kg di atas batas modal +${minMarginPct}%.`,
+          tool_used: "calculate_dynamic_price",
+        },
+        {
+          agent_name: "JuruTawar (Negotiation Agent)",
+          step_title: "Evaluasi Kebijakan Otonomi & Draf B2B",
+          reasoning: isAuto
+            ? `AUTO-APPROVED: Nilai Rp${totalRev.toLocaleString("id-ID")} di bawah batas otonom Rp${autoApproveLimit.toLocaleString("id-ID")}.`
+            : `MENUNGGU PERSETUJUAN: Nilai Rp${totalRev.toLocaleString("id-ID")} melampaui batas otonom pedagang.`,
+          tool_used: "evaluate_hitl_policy",
+        },
+      ]);
+      setOffer({
+        buyer_name: "Katering Bu Sari Malang",
+        proposed_price_per_kg: promoPrice,
+        bundle_quantity_kg: bundleKg,
+        total_revenue: totalRev,
+        draft_message: `Yth. Katering Bu Sari Malang, PanenSync AI menawarkan kontrak pasokan cepat ${bundleKg} kg ${item.commodity_name} dengan harga grosir Rp${promoPrice.toLocaleString("id-ID")}/kg.`,
+        approval_status: isAuto ? "AUTO_APPROVED" : "PENDING",
+      });
+      setEditedPrice(promoPrice);
+      setSessionStatus(isAuto ? "APPROVED" : "WAITING_APPROVAL");
     }
   };
 
-  const handleDecision = async (action: "APPROVE" | "REJECT") => {
-    if (!activeSessionId) return;
-    setIsSubmitting(true);
+  const handleMarketShockSimulation = () => {
+    // Pilih otomatis komoditas dengan umur simpan paling kritis
+    const sorted = [...inventory].sort(
+      (a, b) => a.shelf_life_days - b.shelf_life_days,
+    );
+    if (sorted.length > 0) {
+      handleTriggerAgent(sorted[0], true);
+    }
+  };
 
+  const handleApproval = async (action: "APPROVE" | "REJECT") => {
+    setSubmittingApproval(true);
     try {
-      const res = await fetch(`${API_URL}/api/agent/session/${activeSessionId}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          adjusted_price_per_kg: action === "APPROVE" ? Number(editedPrice) : null,
-        }),
-      });
-      if (!res.ok) throw new Error("Gagal mengirim keputusan");
-
-      const updatedSessionRes = await fetch(`${API_URL}/api/agent/session/${activeSessionId}`);
-      if (updatedSessionRes.ok) {
-        setSessionData(await updatedSessionRes.json());
+      if (activeSessionId && apiConnected) {
+        const res = await fetch(
+          `${API_URL}/api/agent/session/${activeSessionId}/approve`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action,
+              adjusted_price_per_kg: action === "APPROVE" ? editedPrice : null,
+            }),
+          },
+        );
+        const data = await res.json();
+        setLogs(data.logs || logs);
+        setSessionStatus(data.status);
+        if (data.offer) setOffer(data.offer);
+        await fetchInventory();
+      } else {
+        setSessionStatus(action === "APPROVE" ? "APPROVED" : "REJECTED");
+        if (offer) {
+          setOffer({
+            ...offer,
+            proposed_price_per_kg: editedPrice,
+            total_revenue: editedPrice * offer.bundle_quantity_kg,
+            approval_status: action === "APPROVE" ? "APPROVED" : "REJECTED",
+          });
+        }
       }
-      await fetchInventory();
-      showToast(
-        action === "APPROVE"
-          ? "Penawaran disetujui, terkirim ke pembeli B2B, dan stok otomatis terpotong!"
-          : "Penawaran dibatalkan oleh penjual."
-      );
-    } catch {
-      showToast("Gagal memproses keputusan.");
     } finally {
-      setIsSubmitting(false);
+      setSubmittingApproval(false);
     }
   };
 
   const handleResetDemo = async () => {
-    if (pollingRef.current) clearInterval(pollingRef.current);
     setActiveSessionId(null);
-    setSessionData(null);
+    setSessionStatus("IDLE");
+    setLogs([]);
+    setOffer(null);
     try {
-      const res = await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
-      if (res.ok) {
-        await fetchInventory();
-        showToast("Data simulasi berhasil dikembalikan ke kondisi awal.");
-      }
-    } catch {
-      setInventory(FALLBACK_INVENTORY);
-      showToast("Data preview lokal di-reset.");
-    }
+      await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
+    } catch {}
+    await fetchInventory();
   };
 
-  const formatRupiah = (val: number) =>
-    new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(val);
+  const criticalCount = inventory.filter((i) => i.shelf_life_days <= 3).length;
+  const totalStockKg = inventory.reduce((acc, i) => acc + i.stock_kg, 0);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
+      {/* Top Navbar */}
+      <header className="bg-white border-b border-emerald-100 sticky top-0 z-10 shadow-xs">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="bg-emerald-600 p-2 rounded-lg text-white">
+            <div className="bg-emerald-600 text-white p-2.5 rounded-xl shadow-sm">
               <Sprout className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                PanenSync <span className="text-xs font-medium bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full ml-1">Agentic AI</span>
-              </h1>
-              <p className="text-xs text-slate-500">Autonomous Dynamic Pricing & B2B Negotiation Agent</p>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                  PanenSync <span className="text-emerald-600">AI</span>
+                </h1>
+                <span className="text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  SISKAPERBAPO Jatim Live
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Autonomous B2B Agri-Pricing & Guardrailed Negotiation System
+              </p>
             </div>
           </div>
 
-          <button
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Reset Data Demo
-          </button>
+          <div className="flex items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border ${
+                apiConnected
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}
+            >
+              {apiConnected ? (
+                <Wifi className="w-3.5 h-3.5" />
+              ) : (
+                <WifiOff className="w-3.5 h-3.5" />
+              )}
+              {apiConnected ? "Backend API Terhubung" : "Mode Simulasi Lokal"}
+            </span>
+
+            <button
+              onClick={handleMarketShockSimulation}
+              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Simulasi Market Shock
+            </button>
+
+            <button
+              onClick={handleResetDemo}
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 px-3.5 py-2 rounded-lg transition border border-slate-200 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Reset Data Demo
+            </button>
+          </div>
         </div>
       </header>
 
-      {toastMsg && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
-          <div className="bg-slate-900 text-white px-4 py-3 rounded-lg text-sm flex items-center justify-between shadow-md">
-            <span>{toastMsg}</span>
-            <button onClick={() => setToastMsg(null)} className="text-slate-400 hover:text-white ml-4">✕</button>
-          </div>
-        </div>
-      )}
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <section className="lg:col-span-7 space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-800">Inventori Pangan Segar</h2>
-                <p className="text-sm text-slate-500">Pilih komoditas agar agen memantau harga Bapanas & menyusun penawaran B2B.</p>
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* KOLOM KIRI: Guardrail Controls & Inventori (7 Kolom) */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Panel Kontrol Guardrail Human-in-the-Loop */}
+          <div className="bg-white p-5 rounded-2xl border border-emerald-200/80 shadow-xs">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-emerald-600" />
+                <h2 className="text-sm font-bold text-slate-900">
+                  Kebijakan Guardrail Pedagang (Human-in-the-Loop Policy)
+                </h2>
               </div>
-              <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
-                Merchant Demo
+              <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">
+                Batas Otonomi Agen
               </span>
             </div>
 
-            {loadingInv ? (
-              <div className="p-8 text-center text-slate-500 text-sm">Memuat data stok...</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                <div className="flex justify-between mb-1">
+                  <span className="text-slate-600 font-medium">
+                    Margin Profit Minimal:
+                  </span>
+                  <strong className="text-emerald-700">
+                    +{minMarginPct}% dari Modal
+                  </strong>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={25}
+                  step={1}
+                  value={minMarginPct}
+                  onChange={(e) => setMinMarginPct(Number(e.target.value))}
+                  className="w-full accent-emerald-600 cursor-pointer"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  JuruHitung dilarang memberi diskon di bawah batas profit ini.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                <div className="flex justify-between mb-1">
+                  <span className="text-slate-600 font-medium">
+                    Batas Auto-Approve B2B:
+                  </span>
+                  <strong className="text-emerald-700">
+                    Rp{autoApproveLimit.toLocaleString("id-ID")}
+                  </strong>
+                </div>
+                <input
+                  type="range"
+                  min={200000}
+                  max={2500000}
+                  step={100000}
+                  value={autoApproveLimit}
+                  onChange={(e) => setAutoApproveLimit(Number(e.target.value))}
+                  className="w-full accent-emerald-600 cursor-pointer"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Transaksi di atas nilai ini wajib meminta persetujuan
+                  pedagang.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Metric Cards */}
+          <div className="grid grid-cols-3 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between text-slate-500 mb-1">
+                <span className="text-xs font-medium">Total Stok Segar</span>
+                <Package className="w-4 h-4 text-emerald-600" />
+              </div>
+              <p className="text-xl font-bold text-slate-900">
+                {totalStockKg} kg
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-amber-200/80 shadow-xs">
+              <div className="flex items-center justify-between text-amber-700 mb-1">
+                <span className="text-xs font-medium">Umur Simpan Kritis</span>
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+              </div>
+              <p className="text-xl font-bold text-amber-700">
+                {criticalCount} Komoditas
+              </p>
+            </div>
+
+            <div className="bg-emerald-600 text-white p-4 rounded-2xl shadow-xs">
+              <div className="flex items-center justify-between text-emerald-100 mb-1">
+                <span className="text-xs font-medium">Arsitektur</span>
+                <ShieldCheck className="w-4 h-4 text-emerald-200" />
+              </div>
+              <p className="text-base font-bold">3-Agent Guardrailed</p>
+            </div>
+          </div>
+
+          {/* Tabel Stok */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="font-semibold text-slate-900">
+                Inventori Pangan Segar (Jawa Timur)
+              </h2>
+              <span className="text-xs text-slate-400">Merchant Demo</span>
+            </div>
+
+            {loadingInit ? (
+              <div className="p-8 text-center text-slate-400 text-sm animate-pulse">
+                Menyinkronkan data harga SISKAPERBAPO...
+              </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
                 {inventory.map((item) => {
                   const isCritical = item.shelf_life_days <= 3;
                   return (
-                    <div key={item.id} className="p-5 hover:bg-slate-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1.5">
+                    <div
+                      key={item.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
+                    >
+                      <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <h3 className="font-semibold text-slate-900 text-base">{item.commodity_name}</h3>
-                          {isCritical ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-                              <AlertTriangle className="w-3 h-3" /> Sisa {item.shelf_life_days} hari (Kritis)
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
-                              <Clock className="w-3 h-3" /> Sisa {item.shelf_life_days} hari
-                            </span>
-                          )}
+                          <h3 className="font-semibold text-slate-900 text-sm">
+                            {item.commodity_name}
+                          </h3>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                              isCritical
+                                ? "bg-red-50 text-red-700 border border-red-200"
+                                : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            }`}
+                          >
+                            Sisa {item.shelf_life_days} Hari
+                          </span>
                         </div>
-
-                        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
-                          <span>Stok: <strong className="text-slate-900">{item.stock_kg} kg</strong></span>
-                          <span>Modal: <strong className="text-slate-700">{formatRupiah(item.cost_price_per_kg)}/kg</strong></span>
-                          <span>Harga Normal: <strong className="text-slate-900">{formatRupiah(item.current_price_per_kg)}/kg</strong></span>
+                        <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
+                          <span>
+                            Stok:{" "}
+                            <strong className="text-slate-700">
+                              {item.stock_kg} kg
+                            </strong>
+                          </span>
+                          <span>
+                            Modal:{" "}
+                            <strong>
+                              Rp{item.cost_price_per_kg.toLocaleString("id-ID")}
+                            </strong>
+                          </span>
+                          <span>
+                            Pasar Jatim:{" "}
+                            <strong className="text-emerald-700">
+                              Rp
+                              {item.current_price_per_kg.toLocaleString(
+                                "id-ID",
+                              )}
+                              /kg
+                            </strong>
+                          </span>
                         </div>
                       </div>
 
                       <button
-                        onClick={() => handleTriggerAgent(item)}
-                        disabled={isSubmitting || item.stock_kg <= 0}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg shadow-sm transition shrink-0"
+                        onClick={() => handleTriggerAgent(item, false)}
+                        disabled={sessionStatus === "RUNNING"}
+                        className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer shrink-0"
                       >
-                        <Sparkles className="w-4 h-4" />
+                        <Sparkles className="w-3.5 h-3.5" />
                         Jalankan Agen AI
                       </button>
                     </div>
@@ -294,142 +514,184 @@ export default function PanenSyncDashboard() {
               </div>
             )}
           </div>
-        </section>
+        </div>
 
-        <section className="lg:col-span-5 space-y-5">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+        {/* KOLOM KANAN: Glass-Box Agent Reasoning & Kontrak B2B (5 Kolom) */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Bot className="w-5 h-5 text-emerald-600" />
-                <h2 className="font-semibold text-slate-800">Glass-Box Agent Reasoning</h2>
-              </div>
-              {sessionData && (
-                <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                    sessionData.status === "RUNNING"
-                      ? "bg-blue-100 text-blue-800 animate-pulse"
-                      : sessionData.status === "WAITING_APPROVAL"
-                      ? "bg-amber-100 text-amber-800"
-                      : sessionData.status === "APPROVED"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-red-100 text-red-800"
-                  }`}
-                >
-                  {sessionData.status.replace("_", " ")}
-                </span>
-              )}
-            </div>
-
-            {!sessionData && !isSubmitting ? (
-              <div className="py-12 text-center space-y-2">
-                <Bot className="w-10 h-10 text-slate-300 mx-auto" />
-                <p className="text-sm text-slate-500">
-                  Klik <strong>"Jalankan Agen AI"</strong> pada salah satu komoditas di kiri untuk melihat langkah otonom <em>MataPasar</em>, <em>JuruHitung</em>, dan <em>JuruTawar</em>.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-4">
-                <div className="space-y-3">
-                  {sessionData?.logs.map((log, idx) => (
-                    <div key={log.id || idx} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-emerald-700">{log.agent_name}</span>
-                        {log.tool_used && (
-                          <code className="text-[11px] bg-slate-200/70 text-slate-700 px-1.5 py-0.5 rounded">
-                            fn: {log.tool_used}()
-                          </code>
-                        )}
-                      </div>
-                      <p className="text-sm font-medium text-slate-900">{log.step_title}</p>
-                      <p className="text-xs text-slate-600 leading-relaxed">{log.reasoning}</p>
-                    </div>
-                  ))}
-
-                  {sessionData?.status === "RUNNING" && (
-                    <div className="text-xs text-slate-500 italic animate-pulse">
-                      Agen sedang memanggil fungsi optimasi & menyusun strategi negosiasi...
-                    </div>
+                <div>
+                  <h2 className="font-semibold text-slate-900 text-sm">
+                    Glass-Box Agent Reasoning
+                  </h2>
+                  {activeCommodity && (
+                    <span className="text-[11px] text-slate-400">
+                      Target: {activeCommodity}
+                    </span>
                   )}
                 </div>
+              </div>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                  sessionStatus === "RUNNING"
+                    ? "bg-blue-50 text-blue-700 animate-pulse"
+                    : sessionStatus === "WAITING_APPROVAL"
+                      ? "bg-amber-50 text-amber-700 border border-amber-200"
+                      : sessionStatus === "APPROVED"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {sessionStatus}
+              </span>
+            </div>
 
-                {sessionData?.offer && (
-                  <div className="mt-5 pt-4 border-t-2 border-dashed border-amber-300 space-y-4">
-                    <div className="flex items-center gap-2 text-amber-800">
-                      <Store className="w-4 h-4" />
-                      <h3 className="text-sm font-bold uppercase tracking-wider">
-                        Persetujuan Penjual (Human-in-the-Loop)
-                      </h3>
+            {logs.length === 0 ? (
+              <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 text-xs leading-relaxed">
+                Klik <strong>&ldquo;Jalankan Agen AI&rdquo;</strong> pada
+                komoditas di kiri atau tekan{" "}
+                <strong>&ldquo;Simulasi Market Shock&rdquo;</strong> di atas
+                untuk melihat penalaran otonom <em>MataPasar</em>,{" "}
+                <em>JuruHitung</em>, dan <em>JuruTawar</em>.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {logs.map((log, idx) => (
+                  <div
+                    key={log.id || idx}
+                    className="relative pl-5 border-l-2 border-emerald-500 pb-1"
+                  >
+                    <span className="absolute -left-[7px] top-1 w-3 h-3 rounded-full bg-emerald-600 ring-4 ring-emerald-50" />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-700">
+                        {log.agent_name}
+                      </span>
+                      {log.tool_used && (
+                        <code className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                          {log.tool_used}()
+                        </code>
+                      )}
                     </div>
-
-                    <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-4 space-y-3 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-slate-600">Target Mitra B2B:</span>
-                        <span className="font-semibold text-slate-900">{sessionData.offer.buyer_name}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-600">Paket Grosir:</span>
-                        <span className="font-semibold text-slate-900">{sessionData.offer.bundle_quantity_kg} kg</span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-slate-600">Harga Promo/kg (Rp):</label>
-                        <input
-                          type="number"
-                          value={editedPrice}
-                          disabled={sessionData.status !== "WAITING_APPROVAL"}
-                          onChange={(e) => setEditedPrice(Number(e.target.value))}
-                          className="w-32 px-2.5 py-1 text-right font-semibold bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
-                        />
-                      </div>
-
-                      <div className="flex justify-between pt-1 border-t border-amber-200/80">
-                        <span className="text-slate-700 font-medium">Estimasi Pendapatan:</span>
-                        <span className="font-bold text-emerald-700">
-                          {formatRupiah(editedPrice * sessionData.offer.bundle_quantity_kg)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1 pt-1">
-                        <span className="text-xs font-medium text-slate-500">Draf Pesan Penawaran B2B:</span>
-                        <p className="text-xs bg-white p-2.5 rounded border border-amber-200 text-slate-700 italic">
-                          "{sessionData.offer.draft_message}"
-                        </p>
-                      </div>
-                    </div>
-
-                    {sessionData.status === "WAITING_APPROVAL" && (
-                      <div className="grid grid-cols-2 gap-3">
-                        <button
-                          onClick={() => handleDecision("REJECT")}
-                          disabled={isSubmitting}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-medium rounded-lg transition"
-                        >
-                          <XCircle className="w-4 h-4 text-red-500" />
-                          Tolak
-                        </button>
-                        <button
-                          onClick={() => handleDecision("APPROVE")}
-                          disabled={isSubmitting}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition"
-                        >
-                          <Send className="w-4 h-4" />
-                          Approve & Kirim
-                        </button>
-                      </div>
-                    )}
-
-                    {sessionData.status === "APPROVED" && (
-                      <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>Penawaran telah disetujui dan terkirim ke {sessionData.offer.buyer_name}. Stok inventori otomatis diperbarui.</span>
-                      </div>
-                    )}
+                    <p className="text-xs font-semibold text-slate-800 mt-0.5">
+                      {log.step_title}
+                    </p>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      {log.reasoning}
+                    </p>
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>
-        </section>
+
+          {/* Kartu Persetujuan & Invoice B2B Terstruktur */}
+          {offer && (
+            <div
+              className={`rounded-2xl border-2 p-5 shadow-sm transition ${
+                sessionStatus === "WAITING_APPROVAL"
+                  ? "bg-amber-50/40 border-amber-400"
+                  : "bg-white border-emerald-500"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-emerald-600" />
+                  {sessionStatus === "APPROVED"
+                    ? "Invoice & Kontrak B2B Terbit"
+                    : "Draf Penawaran B2B (Menunggu Izin)"}
+                </span>
+                <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                  INV-{new Date().getFullYear()}-
+                  {Math.floor(1000 + (offer.total_revenue % 9000))}
+                </span>
+              </div>
+
+              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs">
+                <div className="flex justify-between border-b border-slate-100 pb-2">
+                  <span className="text-slate-500">Mitra Pembeli B2B:</span>
+                  <strong className="text-slate-900">{offer.buyer_name}</strong>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-slate-500 block">Volume Kontrak</span>
+                    <strong className="text-sm text-slate-900">
+                      {offer.bundle_quantity_kg} kg
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Harga Deal/kg</span>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="text-slate-500">Rp</span>
+                      <input
+                        type="number"
+                        value={editedPrice}
+                        disabled={sessionStatus !== "WAITING_APPROVAL"}
+                        onChange={(e) => setEditedPrice(Number(e.target.value))}
+                        className="w-24 font-bold text-emerald-700 border border-slate-300 rounded px-2 py-0.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
+                  <span className="text-slate-500 font-medium">
+                    Total Nilai Kontrak B2B:
+                  </span>
+                  <strong className="text-sm text-emerald-700">
+                    Rp
+                    {(editedPrice * offer.bundle_quantity_kg).toLocaleString(
+                      "id-ID",
+                    )}
+                  </strong>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-lg border border-slate-200/70">
+                  <span className="text-[10px] font-semibold uppercase text-slate-400 block mb-1">
+                    Pesan Negosiasi Otomatis:
+                  </span>
+                  <p className="text-xs text-slate-700 italic">
+                    &ldquo;{offer.draft_message}&rdquo;
+                  </p>
+                </div>
+              </div>
+
+              {sessionStatus === "WAITING_APPROVAL" ? (
+                <div className="flex gap-2.5">
+                  <button
+                    onClick={() => handleApproval("APPROVE")}
+                    disabled={submittingApproval}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl shadow-xs transition cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Approve & Terbitkan Invoice
+                  </button>
+                  <button
+                    onClick={() => handleApproval("REJECT")}
+                    disabled={submittingApproval}
+                    className="inline-flex items-center justify-center gap-1 bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-medium py-2.5 px-3 rounded-xl transition cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    Tolak
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-100/80 px-3.5 py-2.5 rounded-xl">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    {offer.approval_status === "AUTO_APPROVED"
+                      ? "Dieksekusi otonom oleh agen (sesuai batas guardrail) & stok dikurangi!"
+                      : sessionStatus === "APPROVED"
+                        ? "Disetujui pedagang, invoice B2B terbit & stok dikurangi!"
+                        : "Penawaran ditolak oleh pedagang."}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
