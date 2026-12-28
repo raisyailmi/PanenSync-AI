@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Sprout,
   RefreshCw,
@@ -17,6 +17,7 @@ import {
   FileText,
   Wifi,
   WifiOff,
+  Flame,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://vercel.app";
@@ -105,14 +106,17 @@ export default function PanenSyncDashboard() {
   const [minMarginPct, setMinMarginPct] = useState<number>(10);
   const [autoApproveLimit, setAutoApproveLimit] = useState<number>(500000);
 
-  // Status Asisten AI
+  // Status Asisten AI & Simulasi Pasar Anjlok
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeCommodity, setActiveCommodity] = useState<string>("");
   const [sessionStatus, setSessionStatus] = useState<string>("IDLE");
+  const [shockAlert, setShockAlert] = useState<string | null>(null);
   const [logs, setLogs] = useState<AgentLog[]>([]);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [editedPrice, setEditedPrice] = useState<number>(0);
   const [submittingApproval, setSubmittingApproval] = useState(false);
+
+  const agentPanelRef = useRef<HTMLDivElement>(null);
 
   const fetchInventory = async () => {
     const controller = new AbortController();
@@ -149,6 +153,22 @@ export default function PanenSyncDashboard() {
     setLogs([]);
     setOffer(null);
 
+    if (isMarketShock) {
+      setShockAlert(
+        `PERINGATAN PASAR ANJLOK (-14.5%): Asisten AI otomatis memilih ${item.commodity_name} (sisa ${item.shelf_life_days} hari) untuk segera dijual grosir sebelum rugi!`,
+      );
+    } else {
+      setShockAlert(null);
+    }
+
+    // Gulir otomatis ke panel Catatan Langkah Kerja AI agar langsung terlihat
+    setTimeout(() => {
+      agentPanelRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 100);
+
     try {
       const res = await fetch(`${API_URL}/api/agent/trigger/${item.id}`, {
         method: "POST",
@@ -175,8 +195,9 @@ export default function PanenSyncDashboard() {
       const floorPrice = Math.round(
         item.cost_price_per_kg * (1 + minMarginPct / 100),
       );
+      const discountFactor = isMarketShock ? 0.75 : 0.8;
       const promoPrice = Math.max(
-        Math.round(item.current_price_per_kg * 0.8),
+        Math.round(item.current_price_per_kg * discountFactor),
         floorPrice,
       );
       const bundleKg = Math.max(5, Math.round(item.stock_kg * 0.5));
@@ -186,7 +207,9 @@ export default function PanenSyncDashboard() {
       setLogs([
         {
           agent_name: "MataPasar (Pemantau Harga)",
-          step_title: "Cek Stok & Harga Pasar Jatim",
+          step_title: isMarketShock
+            ? "Deteksi Darurat: Harga Pasar Anjlok -14.5%"
+            : "Cek Stok & Harga Pasar Jatim",
           reasoning: `Stok ${item.commodity_name} (${item.stock_kg} kg) tinggal tahan ${item.shelf_life_days} hari lagi. Perlu segera ditawarkan grosir agar tidak busuk.`,
           tool_used: "cek_harga_pasar",
         },
@@ -219,9 +242,14 @@ export default function PanenSyncDashboard() {
   };
 
   const handleMarketShockSimulation = () => {
-    const sorted = [...inventory].sort(
+    const activeList = inventory.length > 0 ? inventory : FALLBACK_INVENTORY;
+    // Pilih komoditas yang stoknya masih ada dan umurnya paling kritis
+    const available = activeList.filter((i) => i.stock_kg > 0);
+    const targetList = available.length > 0 ? available : activeList;
+    const sorted = [...targetList].sort(
       (a, b) => a.shelf_life_days - b.shelf_life_days,
     );
+
     if (sorted.length > 0) {
       handleTriggerAgent(sorted[0], true);
     }
@@ -266,6 +294,7 @@ export default function PanenSyncDashboard() {
   const handleResetDemo = async () => {
     setActiveSessionId(null);
     setSessionStatus("IDLE");
+    setShockAlert(null);
     setLogs([]);
     setOffer(null);
     try {
@@ -295,7 +324,7 @@ export default function PanenSyncDashboard() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
       {/* Top Navbar */}
-      <header className="bg-white border-b border-emerald-100 sticky top-0 z-10 shadow-xs">
+      <header className="bg-white border-b border-emerald-100 sticky top-0 z-20 shadow-xs">
         <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="bg-emerald-600 text-white p-2.5 rounded-xl shadow-sm">
@@ -333,22 +362,32 @@ export default function PanenSyncDashboard() {
             </span>
 
             <button
+              type="button"
               onClick={handleMarketShockSimulation}
-              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 active:scale-95 px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
               Simulasi Harga Pasar Anjlok
             </button>
 
             <button
+              type="button"
               onClick={handleResetDemo}
-              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 px-3.5 py-2 rounded-lg transition border border-slate-200 cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-700 active:scale-95 bg-slate-100 hover:bg-emerald-50 px-3.5 py-2 rounded-lg transition border border-slate-200 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Ulangi Simulasi
             </button>
           </div>
         </div>
+
+        {/* Banner Peringatan Simulasi Harga Pasar Anjlok */}
+        {shockAlert && (
+          <div className="bg-amber-600 text-white px-6 py-2.5 text-xs font-medium flex items-center justify-center gap-2">
+            <Flame className="w-4 h-4 shrink-0 animate-bounce" />
+            <span>{shockAlert}</span>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
@@ -519,6 +558,7 @@ export default function PanenSyncDashboard() {
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => handleTriggerAgent(item, false)}
                         disabled={sessionStatus === "RUNNING"}
                         className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer shrink-0"
@@ -535,7 +575,7 @@ export default function PanenSyncDashboard() {
         </div>
 
         {/* KOLOM KANAN: Catatan Langkah AI & Nota Penawaran (5 Kolom) */}
-        <div className="lg:col-span-5 space-y-5">
+        <div ref={agentPanelRef} className="lg:col-span-5 space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -677,6 +717,7 @@ export default function PanenSyncDashboard() {
               {sessionStatus === "WAITING_APPROVAL" ? (
                 <div className="flex gap-2.5">
                   <button
+                    type="button"
                     onClick={() => handleApproval("APPROVE")}
                     disabled={submittingApproval}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl shadow-xs transition cursor-pointer"
@@ -685,6 +726,7 @@ export default function PanenSyncDashboard() {
                     Setujui & Kirim Penawaran
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleApproval("REJECT")}
                     disabled={submittingApproval}
                     className="inline-flex items-center justify-center gap-1 bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-medium py-2.5 px-3 rounded-xl transition cursor-pointer"
