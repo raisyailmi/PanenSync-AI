@@ -101,11 +101,11 @@ export default function PanenSyncDashboard() {
   const [loadingInit, setLoadingInit] = useState(true);
   const [apiConnected, setApiConnected] = useState<boolean>(true);
 
-  // Guardrail Controls (Human-in-the-Loop Policy)
+  // Aturan Main Penjual
   const [minMarginPct, setMinMarginPct] = useState<number>(10);
   const [autoApproveLimit, setAutoApproveLimit] = useState<number>(500000);
 
-  // Agent Execution State
+  // Status Asisten AI
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeCommodity, setActiveCommodity] = useState<string>("");
   const [sessionStatus, setSessionStatus] = useState<string>("IDLE");
@@ -172,7 +172,6 @@ export default function PanenSyncDashboard() {
         await fetchInventory();
       }
     } catch {
-      // Offline resilient simulation jika backend cold-start
       const floorPrice = Math.round(
         item.cost_price_per_kg * (1 + minMarginPct / 100),
       );
@@ -186,24 +185,24 @@ export default function PanenSyncDashboard() {
 
       setLogs([
         {
-          agent_name: "MataPasar (Analyst Agent)",
-          step_title: "Audit Stok & Harga SISKAPERBAPO Jatim",
-          reasoning: `Mendeteksi ${item.commodity_name} (${item.stock_kg} kg) sisa umur simpan ${item.shelf_life_days} hari.`,
-          tool_used: "get_market_trend",
+          agent_name: "MataPasar (Pemantau Harga)",
+          step_title: "Cek Stok & Harga Pasar Jatim",
+          reasoning: `Stok ${item.commodity_name} (${item.stock_kg} kg) tinggal tahan ${item.shelf_life_days} hari lagi. Perlu segera ditawarkan grosir agar tidak busuk.`,
+          tool_used: "cek_harga_pasar",
         },
         {
-          agent_name: "JuruHitung (Pricing Agent)",
-          step_title: "Kalkulasi Formula Utilitas & Guardrail Margin",
-          reasoning: `Menetapkan harga grosir Rp${promoPrice.toLocaleString("id-ID")}/kg di atas batas modal +${minMarginPct}%.`,
-          tool_used: "calculate_dynamic_price",
+          agent_name: "JuruHitung (Penghitung Diskon)",
+          step_title: "Hitung Harga Promo Aman",
+          reasoning: `Harga promo ditetapkan Rp${promoPrice.toLocaleString("id-ID")}/kg. Tetap aman di atas batas untung minimal Anda (+${minMarginPct}%).`,
+          tool_used: "hitung_harga_promo",
         },
         {
-          agent_name: "JuruTawar (Negotiation Agent)",
-          step_title: "Evaluasi Kebijakan Otonomi & Draf B2B",
+          agent_name: "JuruTawar (Asisten Penawaran)",
+          step_title: "Cek Aturan Izin Penjual",
           reasoning: isAuto
-            ? `AUTO-APPROVED: Nilai Rp${totalRev.toLocaleString("id-ID")} di bawah batas otonom Rp${autoApproveLimit.toLocaleString("id-ID")}.`
-            : `MENUNGGU PERSETUJUAN: Nilai Rp${totalRev.toLocaleString("id-ID")} melampaui batas otonom pedagang.`,
-          tool_used: "evaluate_hitl_policy",
+            ? `LANGSUNG DEAL: Total transaksi Rp${totalRev.toLocaleString("id-ID")} masih di bawah batas otomatis Anda (Rp${autoApproveLimit.toLocaleString("id-ID")}).`
+            : `PERLU IZIN ANDA: Total transaksi Rp${totalRev.toLocaleString("id-ID")} melebihi batas otomatis Anda. Menunggu persetujuan sebelum dikirim.`,
+          tool_used: "cek_batas_izin",
         },
       ]);
       setOffer({
@@ -211,7 +210,7 @@ export default function PanenSyncDashboard() {
         proposed_price_per_kg: promoPrice,
         bundle_quantity_kg: bundleKg,
         total_revenue: totalRev,
-        draft_message: `Yth. Katering Bu Sari Malang, PanenSync AI menawarkan kontrak pasokan cepat ${bundleKg} kg ${item.commodity_name} dengan harga grosir Rp${promoPrice.toLocaleString("id-ID")}/kg.`,
+        draft_message: `Halo Bu Sari, ada paket grosir ${bundleKg} kg ${item.commodity_name} segar dengan harga khusus Rp${promoPrice.toLocaleString("id-ID")}/kg (Total Rp${totalRev.toLocaleString("id-ID")}) khusus hari ini.`,
         approval_status: isAuto ? "AUTO_APPROVED" : "PENDING",
       });
       setEditedPrice(promoPrice);
@@ -220,7 +219,6 @@ export default function PanenSyncDashboard() {
   };
 
   const handleMarketShockSimulation = () => {
-    // Pilih otomatis komoditas dengan umur simpan paling kritis
     const sorted = [...inventory].sort(
       (a, b) => a.shelf_life_days - b.shelf_life_days,
     );
@@ -276,6 +274,21 @@ export default function PanenSyncDashboard() {
     await fetchInventory();
   };
 
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "RUNNING":
+        return "Sedang Menghitung...";
+      case "WAITING_APPROVAL":
+        return "Menunggu Izin Anda";
+      case "APPROVED":
+        return "Sudah Deal & Terkirim";
+      case "REJECTED":
+        return "Dibatalkan Penjual";
+      default:
+        return "Siap Membantu";
+    }
+  };
+
   const criticalCount = inventory.filter((i) => i.shelf_life_days <= 3).length;
   const totalStockKg = inventory.reduce((acc, i) => acc + i.stock_kg, 0);
 
@@ -294,11 +307,11 @@ export default function PanenSyncDashboard() {
                   PanenSync <span className="text-emerald-600">AI</span>
                 </h1>
                 <span className="text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  SISKAPERBAPO Jatim Live
+                  Data Pasar Jatim Terhubung
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Autonomous B2B Agri-Pricing & Guardrailed Negotiation System
+                Asisten Cerdas Penentu Harga Promo & Penawaran Grosir Otomatis
               </p>
             </div>
           </div>
@@ -316,7 +329,7 @@ export default function PanenSyncDashboard() {
               ) : (
                 <WifiOff className="w-3.5 h-3.5" />
               )}
-              {apiConnected ? "Backend API Terhubung" : "Mode Simulasi Lokal"}
+              {apiConnected ? "Server Aktif" : "Mode Simulasi"}
             </span>
 
             <button
@@ -324,7 +337,7 @@ export default function PanenSyncDashboard() {
               className="flex items-center gap-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
-              Simulasi Market Shock
+              Simulasi Harga Pasar Anjlok
             </button>
 
             <button
@@ -332,7 +345,7 @@ export default function PanenSyncDashboard() {
               className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 px-3.5 py-2 rounded-lg transition border border-slate-200 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Reset Data Demo
+              Ulangi Simulasi
             </button>
           </div>
         </div>
@@ -340,27 +353,27 @@ export default function PanenSyncDashboard() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* KOLOM KIRI: Guardrail Controls & Inventori (7 Kolom) */}
+        {/* KOLOM KIRI: Aturan Main Penjual & Stok Barang (7 Kolom) */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Panel Kontrol Guardrail Human-in-the-Loop */}
+          {/* Panel Aturan Main Penjual */}
           <div className="bg-white p-5 rounded-2xl border border-emerald-200/80 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-emerald-600" />
                 <h2 className="text-sm font-bold text-slate-900">
-                  Kebijakan Guardrail Pedagang (Human-in-the-Loop Policy)
+                  Aturan Main & Batas Aman Penjual
                 </h2>
               </div>
-              <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">
-                Batas Otonomi Agen
+              <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full font-medium">
+                Kendali Penuh Anda
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
-                <div className="flex justify-between mb-1">
-                  <span className="text-slate-600 font-medium">
-                    Margin Profit Minimal:
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <div className="flex justify-between mb-1.5">
+                  <span className="text-slate-700 font-medium">
+                    Keuntungan Minimal Dijaga:
                   </span>
                   <strong className="text-emerald-700">
                     +{minMarginPct}% dari Modal
@@ -375,15 +388,16 @@ export default function PanenSyncDashboard() {
                   onChange={(e) => setMinMarginPct(Number(e.target.value))}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  JuruHitung dilarang memberi diskon di bawah batas profit ini.
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Asisten AI dilarang menurunkan harga promo di bawah batas
+                  untung ini.
                 </p>
               </div>
 
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
-                <div className="flex justify-between mb-1">
-                  <span className="text-slate-600 font-medium">
-                    Batas Auto-Approve B2B:
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <div className="flex justify-between mb-1.5">
+                  <span className="text-slate-700 font-medium">
+                    Batas Transaksi Langsung Deal:
                   </span>
                   <strong className="text-emerald-700">
                     Rp{autoApproveLimit.toLocaleString("id-ID")}
@@ -398,19 +412,19 @@ export default function PanenSyncDashboard() {
                   onChange={(e) => setAutoApproveLimit(Number(e.target.value))}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Transaksi di atas nilai ini wajib meminta persetujuan
-                  pedagang.
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Jika nilai tawaran di atas angka ini, AI wajib minta izin Anda
+                  dulu.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Metric Cards */}
+          {/* Kartu Ringkasan Stok */}
           <div className="grid grid-cols-3 gap-4">
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center justify-between text-slate-500 mb-1">
-                <span className="text-xs font-medium">Total Stok Segar</span>
+                <span className="text-xs font-medium">Total Stok Dagangan</span>
                 <Package className="w-4 h-4 text-emerald-600" />
               </div>
               <p className="text-xl font-bold text-slate-900">
@@ -420,35 +434,39 @@ export default function PanenSyncDashboard() {
 
             <div className="bg-white p-4 rounded-2xl border border-amber-200/80 shadow-xs">
               <div className="flex items-center justify-between text-amber-700 mb-1">
-                <span className="text-xs font-medium">Umur Simpan Kritis</span>
+                <span className="text-xs font-medium">
+                  Segera Layu (≤ 3 Hari)
+                </span>
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
               </div>
               <p className="text-xl font-bold text-amber-700">
-                {criticalCount} Komoditas
+                {criticalCount} Barang
               </p>
             </div>
 
             <div className="bg-emerald-600 text-white p-4 rounded-2xl shadow-xs">
               <div className="flex items-center justify-between text-emerald-100 mb-1">
-                <span className="text-xs font-medium">Arsitektur</span>
+                <span className="text-xs font-medium">Keamanan Transaksi</span>
                 <ShieldCheck className="w-4 h-4 text-emerald-200" />
               </div>
-              <p className="text-base font-bold">3-Agent Guardrailed</p>
+              <p className="text-base font-bold">Wajib Izin Penjual</p>
             </div>
           </div>
 
-          {/* Tabel Stok */}
+          {/* Daftar Stok Barang */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <h2 className="font-semibold text-slate-900">
-                Inventori Pangan Segar (Jawa Timur)
+                Daftar Stok Hasil Panen
               </h2>
-              <span className="text-xs text-slate-400">Merchant Demo</span>
+              <span className="text-xs text-slate-400">
+                Klik tombol hijau untuk cari pembeli
+              </span>
             </div>
 
             {loadingInit ? (
               <div className="p-8 text-center text-slate-400 text-sm animate-pulse">
-                Menyinkronkan data harga SISKAPERBAPO...
+                Menyiapkan daftar stok dagangan...
               </div>
             ) : (
               <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
@@ -471,24 +489,24 @@ export default function PanenSyncDashboard() {
                                 : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             }`}
                           >
-                            Sisa {item.shelf_life_days} Hari
+                            Tahan {item.shelf_life_days} Hari Lagi
                           </span>
                         </div>
                         <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
                           <span>
-                            Stok:{" "}
+                            Sisa Stok:{" "}
                             <strong className="text-slate-700">
                               {item.stock_kg} kg
                             </strong>
                           </span>
                           <span>
-                            Modal:{" "}
+                            Harga Modal:{" "}
                             <strong>
                               Rp{item.cost_price_per_kg.toLocaleString("id-ID")}
                             </strong>
                           </span>
                           <span>
-                            Pasar Jatim:{" "}
+                            Harga Pasar:{" "}
                             <strong className="text-emerald-700">
                               Rp
                               {item.current_price_per_kg.toLocaleString(
@@ -506,7 +524,7 @@ export default function PanenSyncDashboard() {
                         className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer shrink-0"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        Jalankan Agen AI
+                        Carikan Pembeli Grosir
                       </button>
                     </div>
                   );
@@ -516,7 +534,7 @@ export default function PanenSyncDashboard() {
           </div>
         </div>
 
-        {/* KOLOM KANAN: Glass-Box Agent Reasoning & Kontrak B2B (5 Kolom) */}
+        {/* KOLOM KANAN: Catatan Langkah AI & Nota Penawaran (5 Kolom) */}
         <div className="lg:col-span-5 space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
             <div className="flex items-center justify-between mb-4">
@@ -524,11 +542,11 @@ export default function PanenSyncDashboard() {
                 <Bot className="w-5 h-5 text-emerald-600" />
                 <div>
                   <h2 className="font-semibold text-slate-900 text-sm">
-                    Glass-Box Agent Reasoning
+                    Catatan Langkah Kerja Asisten AI
                   </h2>
                   {activeCommodity && (
                     <span className="text-[11px] text-slate-400">
-                      Target: {activeCommodity}
+                      Barang dipilih: {activeCommodity}
                     </span>
                   )}
                 </div>
@@ -544,17 +562,18 @@ export default function PanenSyncDashboard() {
                         : "bg-slate-100 text-slate-500"
                 }`}
               >
-                {sessionStatus}
+                {getStatusLabel(sessionStatus)}
               </span>
             </div>
 
             {logs.length === 0 ? (
               <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 text-xs leading-relaxed">
-                Klik <strong>&ldquo;Jalankan Agen AI&rdquo;</strong> pada
-                komoditas di kiri atau tekan{" "}
-                <strong>&ldquo;Simulasi Market Shock&rdquo;</strong> di atas
-                untuk melihat penalaran otonom <em>MataPasar</em>,{" "}
-                <em>JuruHitung</em>, dan <em>JuruTawar</em>.
+                Klik tombol{" "}
+                <strong>&ldquo;Carikan Pembeli Grosir&rdquo;</strong> pada salah
+                satu barang di kiri, atau tekan{" "}
+                <strong>&ldquo;Simulasi Harga Pasar Anjlok&rdquo;</strong> di
+                atas untuk melihat cara AI menghitung diskon aman dan menyiapkan
+                penawaran.
               </div>
             ) : (
               <div className="space-y-4">
@@ -568,11 +587,6 @@ export default function PanenSyncDashboard() {
                       <span className="text-xs font-bold text-emerald-700">
                         {log.agent_name}
                       </span>
-                      {log.tool_used && (
-                        <code className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                          {log.tool_used}()
-                        </code>
-                      )}
                     </div>
                     <p className="text-xs font-semibold text-slate-800 mt-0.5">
                       {log.step_title}
@@ -586,7 +600,7 @@ export default function PanenSyncDashboard() {
             )}
           </div>
 
-          {/* Kartu Persetujuan & Invoice B2B Terstruktur */}
+          {/* Kartu Persetujuan & Nota Penawaran Grosir */}
           {offer && (
             <div
               className={`rounded-2xl border-2 p-5 shadow-sm transition ${
@@ -599,30 +613,32 @@ export default function PanenSyncDashboard() {
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-emerald-600" />
                   {sessionStatus === "APPROVED"
-                    ? "Invoice & Kontrak B2B Terbit"
-                    : "Draf Penawaran B2B (Menunggu Izin)"}
+                    ? "Nota Kesepakatan Grosir"
+                    : "Draf Penawaran (Menunggu Izin Anda)"}
                 </span>
                 <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                  INV-{new Date().getFullYear()}-
+                  NOTA-{new Date().getFullYear()}-
                   {Math.floor(1000 + (offer.total_revenue % 9000))}
                 </span>
               </div>
 
               <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs">
                 <div className="flex justify-between border-b border-slate-100 pb-2">
-                  <span className="text-slate-500">Mitra Pembeli B2B:</span>
+                  <span className="text-slate-500">Calon Pembeli Grosir:</span>
                   <strong className="text-slate-900">{offer.buyer_name}</strong>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-slate-500 block">Volume Kontrak</span>
+                    <span className="text-slate-500 block">Jumlah Paket</span>
                     <strong className="text-sm text-slate-900">
                       {offer.bundle_quantity_kg} kg
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Harga Deal/kg</span>
+                    <span className="text-slate-500 block">
+                      Harga Promo/kg (Bisa Diubah)
+                    </span>
                     <div className="flex items-center gap-1 mt-0.5">
                       <span className="text-slate-500">Rp</span>
                       <input
@@ -638,7 +654,7 @@ export default function PanenSyncDashboard() {
 
                 <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
                   <span className="text-slate-500 font-medium">
-                    Total Nilai Kontrak B2B:
+                    Total Uang Diterima:
                   </span>
                   <strong className="text-sm text-emerald-700">
                     Rp
@@ -650,7 +666,7 @@ export default function PanenSyncDashboard() {
 
                 <div className="bg-slate-50 p-3 rounded-lg border border-slate-200/70">
                   <span className="text-[10px] font-semibold uppercase text-slate-400 block mb-1">
-                    Pesan Negosiasi Otomatis:
+                    Pesan Penawaran Siap Kirim:
                   </span>
                   <p className="text-xs text-slate-700 italic">
                     &ldquo;{offer.draft_message}&rdquo;
@@ -666,7 +682,7 @@ export default function PanenSyncDashboard() {
                     className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl shadow-xs transition cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    Approve & Terbitkan Invoice
+                    Setujui & Kirim Penawaran
                   </button>
                   <button
                     onClick={() => handleApproval("REJECT")}
@@ -674,7 +690,7 @@ export default function PanenSyncDashboard() {
                     className="inline-flex items-center justify-center gap-1 bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-medium py-2.5 px-3 rounded-xl transition cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
-                    Tolak
+                    Batalkan
                   </button>
                 </div>
               ) : (
@@ -682,10 +698,10 @@ export default function PanenSyncDashboard() {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
                     {offer.approval_status === "AUTO_APPROVED"
-                      ? "Dieksekusi otonom oleh agen (sesuai batas guardrail) & stok dikurangi!"
+                      ? "Langsung deal otomatis (sesuai batas aman Anda) & stok sudah dikurangi!"
                       : sessionStatus === "APPROVED"
-                        ? "Disetujui pedagang, invoice B2B terbit & stok dikurangi!"
-                        : "Penawaran ditolak oleh pedagang."}
+                        ? "Penawaran disetujui, nota terkirim ke pembeli & stok sudah dikurangi!"
+                        : "Penawaran dibatalkan oleh Anda."}
                   </span>
                 </div>
               )}
