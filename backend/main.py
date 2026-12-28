@@ -173,6 +173,74 @@ def execute_panensync_workflow(
 def health_check():
     return {"status": "ok", "service": "PanenSync AI Backend", "timestamp": datetime.utcnow().isoformat()}
 
+import random
+
+# Penyimpanan sementara kode OTP email (in-memory)
+OTP_STORE: dict[str, dict] = {}
+
+class EmailOtpRequest(BaseModel):
+    email: str
+    merchant_name: str
+    market_location: str
+
+class VerifyOtpRequest(BaseModel):
+    email: str
+    otp_code: str
+
+@app.post("/api/auth/request-otp")
+def request_email_otp(payload: EmailOtpRequest):
+    code = str(random.randint(100000, 999999))
+    OTP_STORE[payload.email.lower().strip()] = {
+        "code": code,
+        "merchant_name": payload.merchant_name,
+        "market_location": payload.market_location,
+        "created_at": datetime.utcnow().timestamp()
+    }
+    # Jika SMTP_USER & SMTP_PASS diatur di Vercel, kirim email sungguhan; jika tidak, kirim kode simulasi aman
+    smtp_user = os.getenv("SMTP_USER")
+    smtp_pass = os.getenv("SMTP_PASS")
+    if smtp_user and smtp_pass:
+        import smtplib
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg.set_content(f"Kode verifikasi masuk Lapak PanenSync AI Anda adalah: {code}\nBerlaku selama 5 menit. Jangan berikan kode ini kepada siapa pun.")
+        msg["Subject"] = f"[{code}] Kode Verifikasi PanenSync AI"
+        msg["From"] = smtp_user
+        msg["To"] = payload.email
+        try:
+            with smtplib.SMTP_SSL("gmail.com", 465) as server:
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+            return {"status": "sent", "message": f"Kode 6 digit telah dikirim ke {payload.email}"}
+        except Exception:
+            pass
+
+    return {
+        "status": "simulated",
+        "message": f"Kode verifikasi dibuat untuk {payload.email}",
+        "demo_otp_preview": code  # Ditampilkan sebagai notifikasi aman saat mode demo tanpa server email
+    }
+
+@app.post("/api/auth/verify-otp")
+def verify_email_otp(payload: VerifyOtpRequest):
+    email_key = payload.email.lower().strip()
+    record = OTP_STORE.get(email_key)
+    if not record:
+        raise HTTPException(status_code=400, detail="Kode belum diminta atau sudah kedaluwarsa.")
+    if datetime.utcnow().timestamp() - record["created_at"] > 300:
+        OTP_STORE.pop(email_key, None)
+        raise HTTPException(status_code=400, detail="Kode sudah kedaluwarsa (lebih dari 5 menit).")
+    if record["code"] != payload.otp_code.strip():
+        raise HTTPException(status_code=401, detail="Kode verifikasi salah. Periksa kembali email Anda.")
+
+    OTP_STORE.pop(email_key, None)
+    return {
+        "status": "verified",
+        "merchant_name": record["merchant_name"],
+        "market_location": record["market_location"],
+        "email": email_key
+    }
+
 @app.get("/api/inventory")
 def list_inventory(db: Session = Depends(get_db)):
     items = db.query(Inventory).all()

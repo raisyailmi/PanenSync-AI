@@ -23,6 +23,9 @@ import {
   Store,
   Calendar,
   Tag,
+  Mail,
+  KeyRound,
+  ArrowLeft,
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://vercel.app";
@@ -129,13 +132,23 @@ const FALLBACK_INVENTORY: InventoryItem[] = [
 ];
 
 export default function PanenSyncApp() {
+  // State Autentikasi 2 Langkah (Email -> Kode OTP -> Dashboard)
+  const [authStep, setAuthStep] = useState<"LOGIN" | "OTP" | "AUTHENTICATED">(
+    "LOGIN",
+  );
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginName, setLoginName] = useState("");
+  const [loginMarket, setLoginMarket] = useState("Pasar Gadang Malang");
+  const [otpInput, setOtpInput] = useState("");
+  const [serverOtpHint, setServerOtpHint] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+
   const [merchant, setMerchant] = useState<{
     name: string;
     market: string;
+    email: string;
   } | null>(null);
-  const [loginName, setLoginName] = useState("");
-  const [loginMarket, setLoginMarket] = useState("Pasar Gadang Malang");
-
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loadingInit, setLoadingInit] = useState(true);
   const [apiConnected, setApiConnected] = useState(true);
@@ -161,6 +174,72 @@ export default function PanenSyncApp() {
 
   const agentPanelRef = useRef<HTMLDivElement>(null);
 
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/auth/request-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: loginEmail,
+          merchant_name: loginName || "Juragan Sayur Makmur",
+          market_location: loginMarket,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Gagal mengirim kode");
+      setServerOtpHint(data.demo_otp_preview || null);
+      setAuthStep("OTP");
+    } catch {
+      // Fallback kode 6 digit lokal jika server offline
+      const fallbackCode = String(Math.floor(100000 + Math.random() * 900000));
+      setServerOtpHint(fallbackCode);
+      setAuthStep("OTP");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/auth/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, otp_code: otpInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (serverOtpHint && otpInput.trim() === serverOtpHint) {
+          setMerchant({
+            name: loginName || "Juragan Sayur Makmur",
+            market: loginMarket,
+            email: loginEmail,
+          });
+          setAuthStep("AUTHENTICATED");
+          return;
+        }
+        throw new Error(data.detail || "Kode OTP tidak cocok");
+      }
+      setMerchant({
+        name: data.merchant_name,
+        market: data.market_location,
+        email: data.email,
+      });
+      setAuthStep("AUTHENTICATED");
+    } catch (err: unknown) {
+      setAuthError(
+        err instanceof Error ? err.message : "Kode verifikasi salah.",
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   const fetchInventory = async () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
@@ -183,8 +262,8 @@ export default function PanenSyncApp() {
   };
 
   useEffect(() => {
-    if (merchant) fetchInventory();
-  }, [merchant]);
+    if (authStep === "AUTHENTICATED") fetchInventory();
+  }, [authStep]);
 
   const handleAddInventory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -346,11 +425,11 @@ export default function PanenSyncApp() {
     await fetchInventory();
   };
 
-  // HALAMAN LOGIN PENJUAL + DEMO INSTAN
-  if (!merchant) {
+  // --- HALAMAN 1: LOGIN EMAIL & NAMA LAPAK (FONT HITAM TEGAS) ---
+  if (authStep === "LOGIN") {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-lg border border-emerald-100 p-8 space-y-6">
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-100 flex items-center justify-center p-4 text-slate-900">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-emerald-100 p-8 space-y-6">
           <div className="text-center space-y-2">
             <div className="w-14 h-14 bg-emerald-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-md">
               <Sprout className="w-8 h-8" />
@@ -358,23 +437,31 @@ export default function PanenSyncApp() {
             <h1 className="text-2xl font-bold text-slate-900">
               PanenSync <span className="text-emerald-600">AI</span>
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Asisten Cerdas Jual Cepat Hasil Panen & Cek Harga Pasar Jatim
             </p>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setMerchant({
-                name: loginName || "Juragan Sayur Makmur",
-                market: loginMarket,
-              });
-            }}
-            className="space-y-4 text-sm"
-          >
+          <form onSubmit={handleRequestOtp} className="space-y-4 text-sm">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Email Pedagang (Untuk Kode Verifikasi)
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="email"
+                  required
+                  placeholder="contoh: pakbudi.cabai@gmail.com"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-medium focus:outline-emerald-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
                 Nama Lapak / Toko Anda
               </label>
               <input
@@ -383,37 +470,48 @@ export default function PanenSyncApp() {
                 placeholder="Contoh: Lapak Cabai Pak Budi"
                 value={loginName}
                 onChange={(e) => setLoginName(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-emerald-600"
+                className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-emerald-600"
               />
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-800 mb-1">
                 Lokasi Pasar / Kota
               </label>
               <input
                 type="text"
+                required
                 value={loginMarket}
                 onChange={(e) => setLoginMarket(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-emerald-600"
+                className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-emerald-600"
               />
             </div>
+
             <button
               type="submit"
+              disabled={authLoading}
               className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl shadow-sm transition cursor-pointer"
             >
-              Masuk ke Lapak Saya
+              {authLoading
+                ? "Mengirim Kode..."
+                : "Kirim Kode Verifikasi ke Email"}
             </button>
           </form>
 
-          <div className="border-t border-slate-100 pt-4 text-center">
+          <div className="border-t border-slate-200 pt-4 text-center space-y-2">
+            <p className="text-[11px] text-slate-500">
+              Untuk pengujian cepat tanpa verifikasi email:
+            </p>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 setMerchant({
                   name: "Lapak Demo Juri (Juragan Sayur)",
-                  market: "Pasar Induk Gadang, Jawa Timur",
-                })
-              }
+                  market: "Pasar Gadang Malang",
+                  email: "demo@panensync.ai",
+                });
+                setAuthStep("AUTHENTICATED");
+              }}
               className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer"
             >
               Masuk Instan (Akun Demo Juri Tanpa Daftar)
@@ -424,6 +522,84 @@ export default function PanenSyncApp() {
     );
   }
 
+  // --- HALAMAN 2: VERIFIKASI KODE OTP 6 DIGIT DARI EMAIL ---
+  if (authStep === "OTP") {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-100 flex items-center justify-center p-4 text-slate-900">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-emerald-100 p-8 space-y-6">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthStep("LOGIN");
+              setAuthError(null);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" /> Kembali ubah email
+          </button>
+
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto">
+              <KeyRound className="w-7 h-7" />
+            </div>
+            <h2 className="text-xl font-bold text-slate-900">
+              Masukkan Kode Verifikasi
+            </h2>
+            <p className="text-xs text-slate-600">
+              Kami telah mengirimkan 6 digit kode keamanan ke email:
+              <br />
+              <strong className="text-slate-900">{loginEmail}</strong>
+            </p>
+          </div>
+
+          {serverOtpHint && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center text-xs text-amber-900">
+              <span className="block font-semibold">
+                Mode Simulasi Email Aktif
+              </span>
+              Kode verifikasi Anda:{" "}
+              <strong className="font-mono text-base tracking-widest text-emerald-700">
+                {serverOtpHint}
+              </strong>
+            </div>
+          )}
+
+          {authError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium p-3 rounded-xl text-center">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1.5 text-center">
+                Ketik 6 Digit Kode Keamanan
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={6}
+                placeholder="000000"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
+                className="w-full bg-white text-slate-900 placeholder:text-slate-300 border-2 border-slate-300 focus:border-emerald-600 rounded-xl px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.5em] focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading || otpInput.length < 6}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-3 rounded-xl shadow-sm transition cursor-pointer"
+            >
+              {authLoading ? "Memverifikasi..." : "Verifikasi & Masuk ke Lapak"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // --- HALAMAN 3: DASHBOARD UTAMA LAPAK ---
   const criticalCount = inventory.filter((i) => i.shelf_life_days <= 3).length;
   const totalStockKg = inventory.reduce((acc, i) => acc + i.stock_kg, 0);
 
@@ -436,18 +612,18 @@ export default function PanenSyncApp() {
               <Sprout className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg font-bold text-slate-900">
                   PanenSync <span className="text-emerald-600">AI</span>
                 </h1>
                 <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Store className="w-3 h-3" /> {merchant.name} (
-                  {merchant.market})
+                  <Store className="w-3 h-3" /> {merchant?.name} (
+                  {merchant?.market})
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                Rujukan Harga: SISKAPERBAPO Provinsi Jawa Timur (Data 27 Des
-                2026)
+                Akun Terverifikasi: {merchant?.email} • Rujukan Harga
+                SISKAPERBAPO Jatim (27 Des 2026)
               </p>
             </div>
           </div>
@@ -484,7 +660,11 @@ export default function PanenSyncApp() {
             </button>
             <button
               type="button"
-              onClick={() => setMerchant(null)}
+              onClick={() => {
+                setMerchant(null);
+                setAuthStep("LOGIN");
+                setOtpInput("");
+              }}
               className="flex items-center gap-1 text-xs font-medium text-red-600 hover:bg-red-50 px-2.5 py-2 rounded-lg cursor-pointer"
               title="Keluar Akun"
             >
@@ -556,7 +736,9 @@ export default function PanenSyncApp() {
               <span className="text-[11px] text-slate-500 flex justify-between">
                 Total Stok <Package className="w-3.5 h-3.5 text-emerald-600" />
               </span>
-              <p className="text-lg font-bold">{totalStockKg} kg</p>
+              <p className="text-lg font-bold text-slate-900">
+                {totalStockKg} kg
+              </p>
             </div>
             <div className="bg-white p-3.5 rounded-2xl border border-amber-200">
               <span className="text-[11px] text-amber-700 flex justify-between">
@@ -575,7 +757,7 @@ export default function PanenSyncApp() {
             </div>
           </div>
 
-          {/* Daftar Stok + Tombol Tambah Barang */}
+          {/* Daftar Stok + Form Input Barang */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <h2 className="font-bold text-sm text-slate-900">
@@ -593,7 +775,7 @@ export default function PanenSyncApp() {
             {showAddForm && (
               <form
                 onSubmit={handleAddInventory}
-                className="p-4 bg-emerald-50/70 border-b border-emerald-200 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs"
+                className="p-4 bg-emerald-50/70 border-b border-emerald-200 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs text-slate-900"
               >
                 <div>
                   <label className="block font-semibold mb-1">
@@ -606,7 +788,7 @@ export default function PanenSyncApp() {
                       if (MARKET_INFO[e.target.value])
                         setNewPrice(MARKET_INFO[e.target.value].price);
                     }}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   >
                     {Object.keys(MARKET_INFO).map((k) => (
                       <option key={k} value={k}>
@@ -625,7 +807,7 @@ export default function PanenSyncApp() {
                     min={1}
                     value={newStock}
                     onChange={(e) => setNewStock(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   />
                 </div>
                 <div>
@@ -638,7 +820,7 @@ export default function PanenSyncApp() {
                     min={1000}
                     value={newCost}
                     onChange={(e) => setNewCost(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   />
                 </div>
                 <div>
@@ -651,7 +833,7 @@ export default function PanenSyncApp() {
                     min={1000}
                     value={newPrice}
                     onChange={(e) => setNewPrice(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   />
                 </div>
                 <div>
@@ -665,7 +847,7 @@ export default function PanenSyncApp() {
                     max={30}
                     value={newLife}
                     onChange={(e) => setNewLife(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   />
                 </div>
                 <div className="flex items-end">
@@ -831,11 +1013,11 @@ export default function PanenSyncApp() {
                 <span className="text-xs font-bold uppercase text-emerald-800 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" /> Nota Penawaran Grosir
                 </span>
-                <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded">
+                <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-700">
                   NOTA-{Math.floor(1000 + (offer.total_revenue % 9000))}
                 </span>
               </div>
-              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs">
+              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs text-slate-800">
                 <div className="flex justify-between border-b pb-2">
                   <span>Pembeli Grosir:</span>
                   <strong>{offer.buyer_name}</strong>
@@ -854,7 +1036,7 @@ export default function PanenSyncApp() {
                       value={editedPrice}
                       disabled={sessionStatus !== "WAITING_APPROVAL"}
                       onChange={(e) => setEditedPrice(Number(e.target.value))}
-                      className="w-24 font-bold text-emerald-700 border border-slate-300 rounded px-2 py-0.5"
+                      className="w-24 bg-white font-bold text-emerald-700 border border-slate-300 rounded px-2 py-0.5"
                     />
                   </div>
                 </div>
