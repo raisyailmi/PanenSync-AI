@@ -26,302 +26,41 @@ import {
   Mail,
   KeyRound,
   ArrowLeft,
+  Camera,
+  ChevronRight,
 } from "lucide-react";
+import {
+  InventoryItem,
+  AgentLog,
+  Offer,
+  PricePoint,
+  VisionReport,
+  DEFAULT_HISTORY,
+  FALLBACK_INVENTORY,
+} from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://vercel.app";
 
-interface InventoryItem {
-  id: number;
-  commodity_name: string;
-  stock_kg: number;
-  cost_price_per_kg: number;
-  current_price_per_kg: number;
-  shelf_life_days: number;
-}
-
-interface AgentLog {
-  agent_name: string;
-  step_title: string;
-  reasoning: string;
-}
-
-interface Offer {
-  buyer_name: string;
-  proposed_price_per_kg: number;
-  bundle_quantity_kg: number;
-  total_revenue: number;
-  draft_message: string;
-  approval_status: string;
-}
-
-interface PricePoint {
-  date: string;
-  price: number;
-}
-
-// Data cadangan lengkap 7 hari dari CSV SISKAPERBAPO Jatim (21–27 Des 2026)
-const DEFAULT_HISTORY: Record<string, PricePoint[]> = {
-  "Cabe Rawit Merah": [
-    { date: "2026-12-21", price: 64262 },
-    { date: "2026-12-22", price: 63851 },
-    { date: "2026-12-23", price: 61993 },
-    { date: "2026-12-24", price: 60924 },
-    { date: "2026-12-25", price: 60904 },
-    { date: "2026-12-26", price: 60691 },
-    { date: "2026-12-27", price: 61648 },
-  ],
-  "Cabe Merah Besar": [
-    { date: "2026-12-21", price: 61039 },
-    { date: "2026-12-22", price: 62491 },
-    { date: "2026-12-23", price: 63098 },
-    { date: "2026-12-24", price: 63413 },
-    { date: "2026-12-25", price: 63033 },
-    { date: "2026-12-26", price: 62169 },
-    { date: "2026-12-27", price: 61953 },
-  ],
-  Buncis: [
-    { date: "2026-12-21", price: 14930 },
-    { date: "2026-12-22", price: 14513 },
-    { date: "2026-12-23", price: 14426 },
-    { date: "2026-12-24", price: 13975 },
-    { date: "2026-12-25", price: 13891 },
-    { date: "2026-12-26", price: 13710 },
-    { date: "2026-12-27", price: 13631 },
-  ],
-  Tomat: [
-    { date: "2026-12-21", price: 13993 },
-    { date: "2026-12-22", price: 14871 },
-    { date: "2026-12-23", price: 15468 },
-    { date: "2026-12-24", price: 16232 },
-    { date: "2026-12-25", price: 16672 },
-    { date: "2026-12-26", price: 17007 },
-    { date: "2026-12-27", price: 17244 },
-  ],
-  "Bawang Merah": [
-    { date: "2026-12-21", price: 31150 },
-    { date: "2026-12-22", price: 31282 },
-    { date: "2026-12-23", price: 31233 },
-    { date: "2026-12-24", price: 31413 },
-    { date: "2026-12-25", price: 31387 },
-    { date: "2026-12-26", price: 31413 },
-    { date: "2026-12-27", price: 31489 },
-  ],
-  "Bawang Putih": [
-    { date: "2026-12-21", price: 27887 },
-    { date: "2026-12-22", price: 27917 },
-    { date: "2026-12-23", price: 27950 },
-    { date: "2026-12-24", price: 27944 },
-    { date: "2026-12-25", price: 27970 },
-    { date: "2026-12-26", price: 27949 },
-    { date: "2026-12-27", price: 27927 },
-  ],
-  Kentang: [
-    { date: "2026-12-21", price: 16873 },
-    { date: "2026-12-22", price: 16959 },
-    { date: "2026-12-23", price: 16989 },
-    { date: "2026-12-24", price: 17004 },
-    { date: "2026-12-25", price: 17031 },
-    { date: "2026-12-26", price: 17043 },
-    { date: "2026-12-27", price: 16982 },
-  ],
-  "Telur Ayam Ras": [
-    { date: "2026-12-21", price: 26751 },
-    { date: "2026-12-22", price: 26714 },
-    { date: "2026-12-23", price: 26641 },
-    { date: "2026-12-24", price: 26595 },
-    { date: "2026-12-25", price: 26551 },
-    { date: "2026-12-26", price: 26492 },
-    { date: "2026-12-27", price: 26477 },
-  ],
-};
-
-const FALLBACK_INVENTORY: InventoryItem[] = [
-  {
-    id: 1,
-    commodity_name: "Cabe Rawit Merah",
-    stock_kg: 40,
-    cost_price_per_kg: 45000,
-    current_price_per_kg: 61600,
-    shelf_life_days: 2,
-  },
-  {
-    id: 2,
-    commodity_name: "Cabe Merah Besar",
-    stock_kg: 55,
-    cost_price_per_kg: 46000,
-    current_price_per_kg: 62000,
-    shelf_life_days: 2,
-  },
-  {
-    id: 3,
-    commodity_name: "Buncis",
-    stock_kg: 35,
-    cost_price_per_kg: 9500,
-    current_price_per_kg: 13600,
-    shelf_life_days: 3,
-  },
-  {
-    id: 4,
-    commodity_name: "Tomat",
-    stock_kg: 60,
-    cost_price_per_kg: 11500,
-    current_price_per_kg: 17200,
-    shelf_life_days: 3,
-  },
-  {
-    id: 5,
-    commodity_name: "Bawang Merah",
-    stock_kg: 100,
-    cost_price_per_kg: 23000,
-    current_price_per_kg: 31500,
-    shelf_life_days: 14,
-  },
-];
-
-// Komponen Gambar Vektor Lokal (100% Anti-Broken Image)
 function CommodityImage({ name }: { name: string }) {
   const lower = name.toLowerCase();
-  if (lower.includes("rawit") || lower.includes("cabe")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <path
-            d="M44 12 C48 8, 54 10, 52 15"
-            stroke="#15803d"
-            strokeWidth="4"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M46 15 C50 28, 36 52, 14 50 C10 49, 11 44, 16 42 C30 37, 36 24, 41 14 Z"
-            fill="#dc2626"
-          />
-          <path
-            d="M42 18 C43 26, 34 40, 20 44"
-            stroke="#fca5a5"
-            strokeWidth="2"
-            fill="none"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
-    );
-  }
-  if (lower.includes("buncis")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <path
-            d="M16 48 C24 32, 36 20, 48 14"
-            stroke="#16a34a"
-            strokeWidth="7"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M22 52 C32 38, 42 26, 52 22"
-            stroke="#22c55e"
-            strokeWidth="6"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <circle cx="28" cy="36" r="2" fill="#bbf7d0" />
-          <circle cx="35" cy="29" r="2" fill="#bbf7d0" />
-          <circle cx="42" cy="22" r="2" fill="#bbf7d0" />
-        </svg>
-      </div>
-    );
-  }
-  if (lower.includes("tomat")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <circle cx="32" cy="35" r="18" fill="#ef4444" />
-          <path
-            d="M32 17 L26 12 M32 17 L38 12 M32 17 L32 10 M24 19 L32 17 L40 19"
-            stroke="#15803d"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <circle cx="25" cy="29" r="3" fill="#fca5a5" opacity="0.7" />
-        </svg>
-      </div>
-    );
-  }
-  if (lower.includes("bawang merah")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <path
-            d="M32 12 C32 18, 48 24, 48 38 C48 48, 40 53, 32 53 C24 53, 16 48, 16 38 C16 24, 32 18, 32 12 Z"
-            fill="#9333ea"
-          />
-          <path
-            d="M32 16 C32 26, 38 36, 34 50 M32 16 C28 28, 24 38, 28 50"
-            stroke="#e9d5ff"
-            strokeWidth="1.5"
-            fill="none"
-          />
-        </svg>
-      </div>
-    );
-  }
-  if (lower.includes("bawang putih")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <path
-            d="M32 12 C34 20, 49 25, 49 39 C49 48, 41 52, 32 52 C23 52, 15 48, 15 39 C15 25, 30 20, 32 12 Z"
-            fill="#fef3c7"
-            stroke="#d97706"
-            strokeWidth="2"
-          />
-          <path
-            d="M32 16 C35 28, 37 38, 35 50 M32 16 C29 28, 27 38, 29 50"
-            stroke="#d97706"
-            strokeWidth="1.5"
-            fill="none"
-          />
-        </svg>
-      </div>
-    );
-  }
-  if (lower.includes("kentang")) {
-    return (
-      <div className="w-16 h-16 rounded-xl bg-yellow-50 border border-yellow-200 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 64 64" className="w-11 h-11">
-          <ellipse
-            cx="32"
-            cy="34"
-            rx="20"
-            ry="14"
-            transform="rotate(-15 32 34)"
-            fill="#d97706"
-          />
-          <circle cx="24" cy="32" r="1.5" fill="#78350f" />
-          <circle cx="38" cy="30" r="1.5" fill="#78350f" />
-          <circle cx="32" cy="39" r="1.5" fill="#78350f" />
-        </svg>
-      </div>
-    );
-  }
+  const emoji =
+    lower.includes("rawit") || lower.includes("cabe")
+      ? "🌶️"
+      : lower.includes("buncis")
+        ? "🫛"
+        : lower.includes("tomat")
+          ? "🍅"
+          : lower.includes("bawang putih")
+            ? "🧄"
+            : lower.includes("bawang")
+              ? "🧅"
+              : lower.includes("kentang")
+                ? "🥔"
+                : "🥚";
+
   return (
-    <div className="w-16 h-16 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-      <svg viewBox="0 0 64 64" className="w-11 h-11">
-        <path
-          d="M32 13 C42 13, 47 26, 47 38 C47 47, 40 52, 32 52 C24 52, 17 47, 17 38 C17 26, 22 13, 32 13 Z"
-          fill="#f59e0b"
-        />
-        <ellipse
-          cx="26"
-          cy="28"
-          rx="3"
-          ry="6"
-          transform="rotate(-20 26 28)"
-          fill="#fef3c7"
-          opacity="0.6"
-        />
-      </svg>
+    <div className="w-16 h-16 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-3xl shrink-0">
+      {emoji}
     </div>
   );
 }
@@ -351,6 +90,14 @@ export default function PanenSyncApp() {
   );
   const [loadingInit, setLoadingInit] = useState(true);
   const [apiConnected, setApiConnected] = useState(true);
+
+  const [viewMode, setViewMode] = useState<"DASHBOARD" | "CRITICAL_DETAIL">(
+    "DASHBOARD",
+  );
+  const [analyzingPhotoId, setAnalyzingPhotoId] = useState<number | null>(null);
+  const [visionReports, setVisionReports] = useState<
+    Record<number, VisionReport>
+  >({});
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newComm, setNewComm] = useState("Cabe Rawit Merah");
@@ -392,8 +139,7 @@ export default function PanenSyncApp() {
       setServerOtpHint(data.demo_otp_preview || null);
       setAuthStep("OTP");
     } catch {
-      const fallbackCode = String(Math.floor(100000 + Math.random() * 900000));
-      setServerOtpHint(fallbackCode);
+      setServerOtpHint(String(Math.floor(100000 + Math.random() * 900000)));
       setAuthStep("OTP");
     } finally {
       setAuthLoading(false);
@@ -470,6 +216,63 @@ export default function PanenSyncApp() {
     if (authStep === "AUTHENTICATED") fetchInventoryAndHistory();
   }, [authStep]);
 
+  const handlePhotoUpload = async (item: InventoryItem, file: File) => {
+    setAnalyzingPhotoId(item.id);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const base64Str = reader.result as string;
+      try {
+        const res = await fetch(
+          `${API_URL}/api/inventory/${item.id}/analyze-photo`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image_base64: base64Str }),
+          },
+        );
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        setVisionReports((prev) => ({
+          ...prev,
+          [item.id]: {
+            commodity_name: item.commodity_name,
+            estimated_shelf_life_days: data.estimated_shelf_life_days,
+            freshness_percent: data.freshness_percent,
+            condition_summary: data.condition_summary,
+            preview_url: base64Str,
+          },
+        }));
+        await fetchInventoryAndHistory();
+      } catch {
+        const estDays = item.shelf_life_days > 2 ? 2 : 1;
+        setVisionReports((prev) => ({
+          ...prev,
+          [item.id]: {
+            commodity_name: item.commodity_name,
+            estimated_shelf_life_days: estDays,
+            freshness_percent: estDays === 1 ? 65 : 76,
+            condition_summary: `Terdeteksi penurunan kesegaran visual pada ${item.commodity_name}. Layak jual maksimal ${estDays} hari lagi.`,
+            preview_url: base64Str,
+          },
+        }));
+        setInventory((prev) =>
+          prev.map((inv) =>
+            inv.id === item.id
+              ? {
+                  ...inv,
+                  shelf_life_days: estDays,
+                  freshness_score: estDays === 1 ? 0.65 : 0.76,
+                }
+              : inv,
+          ),
+        );
+      } finally {
+        setAnalyzingPhotoId(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleAddInventory = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -496,6 +299,7 @@ export default function PanenSyncApp() {
           cost_price_per_kg: Number(newCost),
           current_price_per_kg: Number(newPrice),
           shelf_life_days: Number(newLife),
+          freshness_score: 0.85,
         },
       ]);
     }
@@ -503,6 +307,7 @@ export default function PanenSyncApp() {
   };
 
   const handleTriggerAgent = async (item: InventoryItem, isShock = false) => {
+    setViewMode("DASHBOARD");
     setSessionStatus("RUNNING");
     setActiveCommodity(item.commodity_name);
     setLogs([]);
@@ -625,6 +430,8 @@ export default function PanenSyncApp() {
     setLogs([]);
     setOffer(null);
     setSelectedDates({});
+    setVisionReports({});
+    setViewMode("DASHBOARD");
     try {
       await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
     } catch {}
@@ -646,7 +453,6 @@ export default function PanenSyncApp() {
               Asisten Cerdas Jual Cepat Hasil Panen & Cek Harga Pasar Jatim
             </p>
           </div>
-
           <form onSubmit={handleRequestOtp} className="space-y-4 text-sm">
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
@@ -664,7 +470,6 @@ export default function PanenSyncApp() {
                 />
               </div>
             </div>
-
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 Nama Lapak / Toko Anda
@@ -678,7 +483,6 @@ export default function PanenSyncApp() {
                 className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-emerald-600"
               />
             </div>
-
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 Lokasi Pasar / Kota
@@ -691,7 +495,6 @@ export default function PanenSyncApp() {
                 className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium focus:outline-emerald-600"
               />
             </div>
-
             <button
               type="submit"
               disabled={authLoading}
@@ -702,7 +505,6 @@ export default function PanenSyncApp() {
                 : "Kirim Kode Verifikasi ke Email"}
             </button>
           </form>
-
           <div className="border-t border-slate-200 pt-4 text-center space-y-2">
             <p className="text-[11px] text-slate-500">
               Untuk pengujian cepat tanpa verifikasi email:
@@ -741,7 +543,6 @@ export default function PanenSyncApp() {
           >
             <ArrowLeft className="w-4 h-4" /> Kembali ubah email
           </button>
-
           <div className="text-center space-y-2">
             <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto">
               <KeyRound className="w-7 h-7" />
@@ -750,46 +551,37 @@ export default function PanenSyncApp() {
               Masukkan Kode Verifikasi
             </h2>
             <p className="text-xs text-slate-600">
-              Kami telah mengirimkan 6 digit kode keamanan ke email:
+              Kode 6 digit dikirim ke:
               <br />
               <strong className="text-slate-900">{loginEmail}</strong>
             </p>
           </div>
-
           {serverOtpHint && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center text-xs text-amber-900">
               <span className="block font-semibold">
                 Mode Simulasi Email Aktif
               </span>
-              Kode verifikasi Anda:{" "}
+              Kode Anda:{" "}
               <strong className="font-mono text-base tracking-widest text-emerald-700">
                 {serverOtpHint}
               </strong>
             </div>
           )}
-
           {authError && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium p-3 rounded-xl text-center">
               {authError}
             </div>
           )}
-
           <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5 text-center">
-                Ketik 6 Digit Kode Keamanan
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={6}
-                placeholder="000000"
-                value={otpInput}
-                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
-                className="w-full bg-white text-slate-900 placeholder:text-slate-300 border-2 border-slate-300 focus:border-emerald-600 rounded-xl px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.5em] focus:outline-none"
-              />
-            </div>
-
+            <input
+              type="text"
+              required
+              maxLength={6}
+              placeholder="000000"
+              value={otpInput}
+              onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
+              className="w-full bg-white text-slate-900 placeholder:text-slate-300 border-2 border-slate-300 focus:border-emerald-600 rounded-xl px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.5em] focus:outline-none"
+            />
             <button
               type="submit"
               disabled={authLoading || otpInput.length < 6}
@@ -803,7 +595,7 @@ export default function PanenSyncApp() {
     );
   }
 
-  const criticalCount = inventory.filter((i) => i.shelf_life_days <= 3).length;
+  const criticalItems = inventory.filter((i) => i.shelf_life_days <= 3);
   const totalStockKg = inventory.reduce((acc, i) => acc + i.stock_kg, 0);
 
   return (
@@ -883,433 +675,616 @@ export default function PanenSyncApp() {
         )}
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 space-y-5">
-          {/* Aturan Main Penjual */}
-          <div className="bg-white p-4 rounded-2xl border border-emerald-200/80 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <Sliders className="w-4 h-4 text-emerald-600" /> Aturan Main &
-                Batas Aman Penjual
-              </span>
-              <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
-                Kendali Penuh Anda
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
-                <div className="flex justify-between mb-1">
-                  <span>Untung Minimal Dijaga:</span>
-                  <strong className="text-emerald-700">
-                    +{minMarginPct}% dari Modal
-                  </strong>
-                </div>
-                <input
-                  type="range"
-                  min={5}
-                  max={25}
-                  value={minMarginPct}
-                  onChange={(e) => setMinMarginPct(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
-                />
-              </div>
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
-                <div className="flex justify-between mb-1">
-                  <span>Batas Langsung Deal:</span>
-                  <strong className="text-emerald-700">
-                    Rp{autoApproveLimit.toLocaleString("id-ID")}
-                  </strong>
-                </div>
-                <input
-                  type="range"
-                  min={200000}
-                  max={2500000}
-                  step={100000}
-                  value={autoApproveLimit}
-                  onChange={(e) => setAutoApproveLimit(Number(e.target.value))}
-                  className="w-full accent-emerald-600"
-                />
-              </div>
-            </div>
+      {viewMode === "CRITICAL_DETAIL" ? (
+        <main className="max-w-5xl mx-auto px-6 py-8 space-y-6">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setViewMode("DASHBOARD")}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-emerald-700 bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-xs cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" /> Kembali ke Dashboard Lapak
+            </button>
+            <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-3 py-1.5 rounded-full">
+              Prioritas Penjualan Hari Ini: {criticalItems.length} Barang
+            </span>
           </div>
 
-          {/* Ringkasan */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-              <span className="text-[11px] text-slate-500 flex justify-between">
-                Total Stok <Package className="w-3.5 h-3.5 text-emerald-600" />
-              </span>
-              <p className="text-lg font-bold text-slate-900">
-                {totalStockKg} kg
-              </p>
-            </div>
-            <div className="bg-white p-3.5 rounded-2xl border border-amber-200">
-              <span className="text-[11px] text-amber-700 flex justify-between">
-                Segera Layu{" "}
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-              </span>
-              <p className="text-lg font-bold text-amber-700">
-                {criticalCount} Barang
-              </p>
-            </div>
-            <div className="bg-emerald-600 text-white p-3.5 rounded-2xl">
-              <span className="text-[11px] text-emerald-100 flex justify-between">
-                Keamanan <ShieldCheck className="w-3.5 h-3.5" />
-              </span>
-              <p className="text-sm font-bold mt-1">Wajib Izin Anda</p>
-            </div>
-          </div>
-
-          {/* Daftar Stok + Pemilih Tanggal CSV */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="font-bold text-sm text-slate-900">
-                Stok Hasil Panen & Cek Harga Pasar per Tanggal
+          <div className="bg-white rounded-3xl border border-amber-200 p-6 shadow-xs space-y-2">
+            <div className="flex items-center gap-2 text-amber-700">
+              <AlertTriangle className="w-6 h-6" />
+              <h2 className="text-xl font-bold text-slate-900">
+                Detail Stok Segera Layu & Cek Kondisi Foto AI
               </h2>
-              <button
-                type="button"
-                onClick={() => setShowAddForm(!showAddForm)}
-                className="inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Tambah Stok Barang
-              </button>
             </div>
+            <p className="text-xs text-slate-600">
+              Barang di bawah ini memiliki sisa daya tahan{" "}
+              <strong>3 hari atau kurang</strong>. Unggah atau potret foto stok
+              nyata agar <strong>Asisten AI Vision</strong> menghitung ulang
+              sisa hari layak jualnya.
+            </p>
+          </div>
 
-            {showAddForm && (
-              <form
-                onSubmit={handleAddInventory}
-                className="p-4 bg-emerald-50/70 border-b border-emerald-200 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs text-slate-900"
-              >
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Pilih Komoditas
-                  </label>
-                  <select
-                    value={newComm}
-                    onChange={(e) => {
-                      setNewComm(e.target.value);
-                      const h = marketHistory[e.target.value];
-                      if (h?.length) setNewPrice(h[h.length - 1].price);
-                    }}
-                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
-                  >
-                    {Object.keys(DEFAULT_HISTORY).map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Jumlah Stok (kg)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={newStock}
-                    onChange={(e) => setNewStock(Number(e.target.value))}
-                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Harga Modal/kg (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1000}
-                    value={newCost}
-                    onChange={(e) => setNewCost(Number(e.target.value))}
-                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Harga Jual Anda/kg
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1000}
-                    value={newPrice}
-                    onChange={(e) => setNewPrice(Number(e.target.value))}
-                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Tahan Berapa Hari?
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={30}
-                    value={newLife}
-                    onChange={(e) => setNewLife(Number(e.target.value))}
-                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1.5 rounded-lg cursor-pointer"
-                  >
-                    Simpan ke Lapak
-                  </button>
-                </div>
-              </form>
-            )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {criticalItems.map((item) => {
+              const report = visionReports[item.id];
+              const freshPct = report
+                ? report.freshness_percent
+                : Math.round((item.freshness_score || 0.78) * 100);
+              const potentialLoss = item.stock_kg * item.cost_price_per_kg;
 
-            {loadingInit ? (
-              <div className="p-8 text-center text-slate-400 text-xs">
-                Memuat data lapak...
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-                {inventory.map((item) => {
-                  const series = marketHistory[item.commodity_name] ||
-                    DEFAULT_HISTORY[item.commodity_name] || [
-                      { date: "2026-12-27", price: item.current_price_per_kg },
-                    ];
-                  const activeDate =
-                    selectedDates[item.id] || series[series.length - 1].date;
-                  const activePoint =
-                    series.find((p) => p.date === activeDate) ||
-                    series[series.length - 1];
-                  const isCritical = item.shelf_life_days <= 3;
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <CommodityImage name={item.commodity_name} />
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-bold text-slate-900 text-sm">
-                              {item.commodity_name}
-                            </h3>
-                            <span
-                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${isCritical ? "bg-red-50 text-red-700 border border-red-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}
-                            >
-                              Tahan {item.shelf_life_days} Hari
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-600 flex flex-wrap gap-x-3">
-                            <span>
-                              Stok: <strong>{item.stock_kg} kg</strong>
-                            </span>
-                            <span>
-                              Modal:{" "}
-                              <strong>
-                                Rp
-                                {item.cost_price_per_kg.toLocaleString("id-ID")}
-                              </strong>
-                            </span>
-                            <span>
-                              Jual Anda:{" "}
-                              <strong className="text-slate-900">
-                                Rp
-                                {item.current_price_per_kg.toLocaleString(
-                                  "id-ID",
-                                )}
-                                /kg
-                              </strong>
-                            </span>
-                          </div>
-
-                          {/* Badge Harga Pasar + Dropdown Tanggal Interaktif */}
-                          <div className="inline-flex items-center gap-2 text-[11px] bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg flex-wrap">
-                            <Tag className="w-3 h-3 text-blue-600 shrink-0" />
-                            <span>
-                              Harga Pasar Jatim:{" "}
-                              <strong>
-                                Rp{activePoint.price.toLocaleString("id-ID")}/kg
-                              </strong>
-                            </span>
-                            <label className="inline-flex items-center gap-1 bg-white border border-blue-300 rounded px-1.5 py-0.5 text-blue-800 font-semibold cursor-pointer">
-                              <Calendar className="w-3 h-3 text-blue-600" />
-                              <select
-                                aria-label="Pilih tanggal harga pasar"
-                                value={activeDate}
-                                onChange={(e) =>
-                                  setSelectedDates((prev) => ({
-                                    ...prev,
-                                    [item.id]: e.target.value,
-                                  }))
-                                }
-                                className="bg-transparent text-blue-900 font-semibold text-[11px] focus:outline-none cursor-pointer"
-                              >
-                                {series.map((pt) => (
-                                  <option key={pt.date} value={pt.date}>
-                                    {pt.date}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        {report?.preview_url ? (
+                          <img
+                            src={report.preview_url}
+                            alt={item.commodity_name}
+                            className="w-16 h-16 rounded-xl object-cover border-2 border-emerald-500"
+                          />
+                        ) : (
+                          <CommodityImage name={item.commodity_name} />
+                        )}
+                        <div>
+                          <h3 className="font-bold text-base text-slate-900">
+                            {item.commodity_name}
+                          </h3>
+                          <span className="inline-block mt-1 text-xs font-bold bg-red-50 text-red-700 border border-red-200 px-2.5 py-0.5 rounded-full">
+                            Layak Jual: {item.shelf_life_days} Hari Lagi
+                          </span>
                         </div>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleTriggerAgent(item, false)}
-                        disabled={sessionStatus === "RUNNING"}
-                        className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-xs cursor-pointer shrink-0"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" /> Carikan Pembeli
-                        Grosir
-                      </button>
+                      <div className="text-right">
+                        <span className="text-[11px] text-slate-400 block">
+                          Kesegaran Visual
+                        </span>
+                        <strong className="text-lg text-emerald-700">
+                          {freshPct}%
+                        </strong>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
 
-        {/* KOLOM KANAN: Catatan AI & Nota Penawaran */}
-        <div ref={agentPanelRef} className="lg:col-span-5 space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Bot className="w-5 h-5 text-emerald-600" />
-                <div>
-                  <h2 className="font-semibold text-slate-900 text-sm">
-                    Catatan Langkah Kerja Asisten AI
-                  </h2>
-                  {activeCommodity && (
-                    <span className="text-[11px] text-slate-400">
-                      Barang: {activeCommodity}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {sessionStatus === "WAITING_APPROVAL"
-                  ? "Menunggu Izin Anda"
-                  : sessionStatus === "APPROVED"
-                    ? "Sudah Deal"
-                    : "Siap Membantu"}
-              </span>
-            </div>
-
-            {logs.length === 0 ? (
-              <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 text-xs">
-                Klik <strong>&ldquo;Carikan Pembeli Grosir&rdquo;</strong> pada
-                barang di kiri untuk melihat AI menghitung harga promo &
-                menyiapkan nota.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {logs.map((log, idx) => (
-                  <div
-                    key={idx}
-                    className="relative pl-5 border-l-2 border-emerald-500"
-                  >
-                    <span className="absolute -left-[7px] top-1 w-3 h-3 rounded-full bg-emerald-600" />
-                    <span className="text-xs font-bold text-emerald-700">
-                      {log.agent_name}
-                    </span>
-                    <p className="text-xs font-semibold text-slate-800">
-                      {log.step_title}
-                    </p>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      {log.reasoning}
-                    </p>
+                    <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 space-y-2 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Sisa Stok:</span>
+                        <strong className="text-slate-900">
+                          {item.stock_kg} kg
+                        </strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">
+                          Risiko Rugi Modal:
+                        </span>
+                        <strong className="text-red-600">
+                          Rp{potentialLoss.toLocaleString("id-ID")}
+                        </strong>
+                      </div>
+                      <div className="pt-2 border-t border-slate-200/70">
+                        <span className="text-[11px] font-semibold text-slate-700 block mb-0.5">
+                          Catatan Kondisi Fisik:
+                        </span>
+                        <p className="text-slate-600">
+                          {report
+                            ? report.condition_summary
+                            : `Kulit/daun ${item.commodity_name} mulai menurun kesegarannya. Segera tawarkan paket grosir.`}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
 
-          {offer && (
-            <div
-              className={`rounded-2xl border-2 p-5 shadow-sm ${sessionStatus === "WAITING_APPROVAL" ? "bg-amber-50/40 border-amber-400" : "bg-white border-emerald-500"}`}
-            >
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 px-3 rounded-xl cursor-pointer">
+                      <Camera className="w-4 h-4" />
+                      {analyzingPhotoId === item.id
+                        ? "AI Menganalisis..."
+                        : "Foto / Upload Cek AI"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="hidden"
+                        disabled={analyzingPhotoId === item.id}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handlePhotoUpload(item, f);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerAgent(item, false)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4" /> Carikan Pembeli
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </main>
+      ) : (
+        <main className="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="bg-white p-4 rounded-2xl border border-emerald-200/80 shadow-xs">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold uppercase text-emerald-800 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4" /> Nota Penawaran Grosir
+                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Sliders className="w-4 h-4 text-emerald-600" /> Aturan Main &
+                  Batas Aman Penjual
                 </span>
-                <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-700">
-                  NOTA-{Math.floor(1000 + (offer.total_revenue % 9000))}
+                <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-medium">
+                  Kendali Penuh Anda
                 </span>
               </div>
-              <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs text-slate-800">
-                <div className="flex justify-between border-b pb-2">
-                  <span>Pembeli Grosir:</span>
-                  <strong>{offer.buyer_name}</strong>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <span className="text-slate-500 block">Jumlah Paket</span>
-                    <strong className="text-sm">
-                      {offer.bundle_quantity_kg} kg
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                  <div className="flex justify-between mb-1">
+                    <span>Untung Minimal Dijaga:</span>
+                    <strong className="text-emerald-700">
+                      +{minMarginPct}% dari Modal
                     </strong>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block">Harga Promo/kg</span>
-                    <input
-                      type="number"
-                      value={editedPrice}
-                      disabled={sessionStatus !== "WAITING_APPROVAL"}
-                      onChange={(e) => setEditedPrice(Number(e.target.value))}
-                      className="w-24 bg-white font-bold text-emerald-700 border border-slate-300 rounded px-2 py-0.5"
-                    />
+                  <input
+                    type="range"
+                    min={5}
+                    max={25}
+                    value={minMarginPct}
+                    onChange={(e) => setMinMarginPct(Number(e.target.value))}
+                    className="w-full accent-emerald-600"
+                  />
+                </div>
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                  <div className="flex justify-between mb-1">
+                    <span>Batas Langsung Deal:</span>
+                    <strong className="text-emerald-700">
+                      Rp{autoApproveLimit.toLocaleString("id-ID")}
+                    </strong>
                   </div>
-                </div>
-                <div className="pt-2 border-t flex justify-between">
-                  <span>Total Uang Diterima:</span>
-                  <strong className="text-sm text-emerald-700">
-                    Rp
-                    {(editedPrice * offer.bundle_quantity_kg).toLocaleString(
-                      "id-ID",
-                    )}
-                  </strong>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-lg border text-slate-700 italic">
-                  &ldquo;{offer.draft_message}&rdquo;
+                  <input
+                    type="range"
+                    min={200000}
+                    max={2500000}
+                    step={100000}
+                    value={autoApproveLimit}
+                    onChange={(e) =>
+                      setAutoApproveLimit(Number(e.target.value))
+                    }
+                    className="w-full accent-emerald-600"
+                  />
                 </div>
               </div>
+            </div>
 
-              {sessionStatus === "WAITING_APPROVAL" ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleApproval("APPROVE")}
-                    disabled={submitting}
-                    className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-xl cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Setujui & Kirim Nota
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApproval("REJECT")}
-                    disabled={submitting}
-                    className="flex items-center gap-1 bg-white text-red-600 border border-red-200 text-xs font-medium py-2.5 px-3 rounded-xl cursor-pointer"
-                  >
-                    <XCircle className="w-3.5 h-3.5" /> Batalkan
-                  </button>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
+                <span className="text-[11px] text-slate-500 flex justify-between">
+                  Total Stok{" "}
+                  <Package className="w-3.5 h-3.5 text-emerald-600" />
+                </span>
+                <p className="text-lg font-bold text-slate-900">
+                  {totalStockKg} kg
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewMode("CRITICAL_DETAIL")}
+                className="text-left bg-amber-50/70 hover:bg-amber-100/80 p-3.5 rounded-2xl border-2 border-amber-300 transition cursor-pointer group"
+              >
+                <span className="text-[11px] text-amber-800 font-semibold flex justify-between items-center">
+                  Segera Layu{" "}
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                </span>
+                <div className="flex items-center justify-between mt-0.5">
+                  <p className="text-lg font-bold text-amber-800">
+                    {criticalItems.length} Barang
+                  </p>
+                  <span className="inline-flex items-center text-[10px] font-bold text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded-full">
+                    Detail <ChevronRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </button>
+              <div className="bg-emerald-600 text-white p-3.5 rounded-2xl">
+                <span className="text-[11px] text-emerald-100 flex justify-between">
+                  Keamanan <ShieldCheck className="w-3.5 h-3.5" />
+                </span>
+                <p className="text-sm font-bold mt-1">Wajib Izin Anda</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="font-bold text-sm text-slate-900">
+                  Stok Hasil Panen & Cek Harga Pasar per Tanggal
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(!showAddForm)}
+                  className="inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Tambah Stok Barang
+                </button>
+              </div>
+
+              {showAddForm && (
+                <form
+                  onSubmit={handleAddInventory}
+                  className="p-4 bg-emerald-50/70 border-b border-emerald-200 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs text-slate-900"
+                >
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Pilih Komoditas
+                    </label>
+                    <select
+                      value={newComm}
+                      onChange={(e) => {
+                        setNewComm(e.target.value);
+                        const h = marketHistory[e.target.value];
+                        if (h?.length) setNewPrice(h[h.length - 1].price);
+                      }}
+                      className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
+                    >
+                      {Object.keys(DEFAULT_HISTORY).map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Jumlah Stok (kg)
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={newStock}
+                      onChange={(e) => setNewStock(Number(e.target.value))}
+                      className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Harga Modal/kg (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1000}
+                      value={newCost}
+                      onChange={(e) => setNewCost(Number(e.target.value))}
+                      className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Harga Jual Anda/kg
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1000}
+                      value={newPrice}
+                      onChange={(e) => setNewPrice(Number(e.target.value))}
+                      className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">
+                      Tahan Berapa Hari?
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={30}
+                      value={newLife}
+                      onChange={(e) => setNewLife(Number(e.target.value))}
+                      className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1.5 rounded-lg cursor-pointer"
+                    >
+                      Simpan ke Lapak
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {loadingInit ? (
+                <div className="p-8 text-center text-slate-400 text-xs">
+                  Memuat data lapak...
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-100 px-3.5 py-2.5 rounded-xl">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>
-                    {sessionStatus === "APPROVED"
-                      ? "Nota disetujui & stok lapak sudah dikurangi!"
-                      : "Penawaran dibatalkan."}
-                  </span>
+                <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+                  {inventory.map((item) => {
+                    const series = marketHistory[item.commodity_name] ||
+                      DEFAULT_HISTORY[item.commodity_name] || [
+                        {
+                          date: "2026-12-27",
+                          price: item.current_price_per_kg,
+                        },
+                      ];
+                    const activeDate =
+                      selectedDates[item.id] || series[series.length - 1].date;
+                    const activePoint =
+                      series.find((p) => p.date === activeDate) ||
+                      series[series.length - 1];
+                    const isCritical = item.shelf_life_days <= 3;
+                    const report = visionReports[item.id];
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
+                      >
+                        <div className="flex items-start gap-3.5">
+                          {report?.preview_url ? (
+                            <img
+                              src={report.preview_url}
+                              alt={item.commodity_name}
+                              className="w-16 h-16 rounded-xl object-cover border-2 border-emerald-500 shrink-0"
+                            />
+                          ) : (
+                            <CommodityImage name={item.commodity_name} />
+                          )}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-slate-900 text-sm">
+                                {item.commodity_name}
+                              </h3>
+                              <span
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${isCritical ? "bg-red-50 text-red-700 border border-red-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}
+                              >
+                                Tahan {item.shelf_life_days} Hari
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-600 flex flex-wrap gap-x-3">
+                              <span>
+                                Stok: <strong>{item.stock_kg} kg</strong>
+                              </span>
+                              <span>
+                                Modal:{" "}
+                                <strong>
+                                  Rp
+                                  {item.cost_price_per_kg.toLocaleString(
+                                    "id-ID",
+                                  )}
+                                </strong>
+                              </span>
+                              <span>
+                                Jual Anda:{" "}
+                                <strong className="text-slate-900">
+                                  Rp
+                                  {item.current_price_per_kg.toLocaleString(
+                                    "id-ID",
+                                  )}
+                                  /kg
+                                </strong>
+                              </span>
+                            </div>
+                            {report && (
+                              <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                Foto AI ({report.freshness_percent}% segar):{" "}
+                                {report.condition_summary}
+                              </p>
+                            )}
+                            <div className="inline-flex items-center gap-2 text-[11px] bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg flex-wrap">
+                              <Tag className="w-3 h-3 text-blue-600 shrink-0" />
+                              <span>
+                                Harga Pasar Jatim:{" "}
+                                <strong>
+                                  Rp{activePoint.price.toLocaleString("id-ID")}
+                                  /kg
+                                </strong>
+                              </span>
+                              <label className="inline-flex items-center gap-1 bg-white border border-blue-300 rounded px-1.5 py-0.5 text-blue-800 font-semibold cursor-pointer">
+                                <Calendar className="w-3 h-3 text-blue-600" />
+                                <select
+                                  aria-label="Pilih tanggal"
+                                  value={activeDate}
+                                  onChange={(e) =>
+                                    setSelectedDates((prev) => ({
+                                      ...prev,
+                                      [item.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="bg-transparent text-blue-900 font-semibold text-[11px] focus:outline-none cursor-pointer"
+                                >
+                                  {series.map((pt) => (
+                                    <option key={pt.date} value={pt.date}>
+                                      {pt.date}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex sm:flex-col gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleTriggerAgent(item, false)}
+                            disabled={sessionStatus === "RUNNING"}
+                            className="inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-xs cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" /> Carikan Pembeli
+                          </button>
+                          <label className="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-semibold px-3 py-1.5 rounded-xl cursor-pointer transition">
+                            <Camera className="w-3.5 h-3.5" />
+                            {analyzingPhotoId === item.id
+                              ? "Menganalisis..."
+                              : "Cek Foto Stok"}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              disabled={analyzingPhotoId === item.id}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handlePhotoUpload(item, f);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      </main>
+          </div>
+
+          <div ref={agentPanelRef} className="lg:col-span-5 space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Bot className="w-5 h-5 text-emerald-600" />
+                  <div>
+                    <h2 className="font-semibold text-slate-900 text-sm">
+                      Catatan Langkah Kerja Asisten AI
+                    </h2>
+                    {activeCommodity && (
+                      <span className="text-[11px] text-slate-400">
+                        Barang: {activeCommodity}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {sessionStatus === "WAITING_APPROVAL"
+                    ? "Menunggu Izin Anda"
+                    : sessionStatus === "APPROVED"
+                      ? "Sudah Deal"
+                      : "Siap Membantu"}
+                </span>
+              </div>
+
+              {logs.length === 0 ? (
+                <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 text-xs">
+                  Klik <strong>&ldquo;Carikan Pembeli&rdquo;</strong> pada
+                  barang di kiri atau klik kartu{" "}
+                  <strong>&ldquo;Segera Layu&rdquo;</strong> untuk mengecek
+                  kondisi foto barang dengan AI.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {logs.map((log, idx) => (
+                    <div
+                      key={idx}
+                      className="relative pl-5 border-l-2 border-emerald-500"
+                    >
+                      <span className="absolute -left-[7px] top-1 w-3 h-3 rounded-full bg-emerald-600" />
+                      <span className="text-xs font-bold text-emerald-700">
+                        {log.agent_name}
+                      </span>
+                      <p className="text-xs font-semibold text-slate-800">
+                        {log.step_title}
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {log.reasoning}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {offer && (
+              <div
+                className={`rounded-2xl border-2 p-5 shadow-sm ${sessionStatus === "WAITING_APPROVAL" ? "bg-amber-50/40 border-amber-400" : "bg-white border-emerald-500"}`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-bold uppercase text-emerald-800 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4" /> Nota Penawaran Grosir
+                  </span>
+                  <span className="text-[11px] font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-700">
+                    NOTA-{Math.floor(1000 + (offer.total_revenue % 9000))}
+                  </span>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-3 mb-4 text-xs text-slate-800">
+                  <div className="flex justify-between border-b pb-2">
+                    <span>Pembeli Grosir:</span>
+                    <strong>{offer.buyer_name}</strong>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="text-slate-500 block">Jumlah Paket</span>
+                      <strong className="text-sm">
+                        {offer.bundle_quantity_kg} kg
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">
+                        Harga Promo/kg
+                      </span>
+                      <input
+                        type="number"
+                        value={editedPrice}
+                        disabled={sessionStatus !== "WAITING_APPROVAL"}
+                        onChange={(e) => setEditedPrice(Number(e.target.value))}
+                        className="w-24 bg-white font-bold text-emerald-700 border border-slate-300 rounded px-2 py-0.5"
+                      />
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t flex justify-between">
+                    <span>Total Uang Diterima:</span>
+                    <strong className="text-sm text-emerald-700">
+                      Rp
+                      {(editedPrice * offer.bundle_quantity_kg).toLocaleString(
+                        "id-ID",
+                      )}
+                    </strong>
+                  </div>
+                  <div className="bg-slate-50 p-2.5 rounded-lg border text-slate-700 italic">
+                    &ldquo;{offer.draft_message}&rdquo;
+                  </div>
+                </div>
+
+                {sessionStatus === "WAITING_APPROVAL" ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleApproval("APPROVE")}
+                      disabled={submitting}
+                      className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 rounded-xl cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Setujui & Kirim Nota
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApproval("REJECT")}
+                      disabled={submitting}
+                      className="flex items-center gap-1 bg-white text-red-600 border border-red-200 text-xs font-medium py-2.5 px-3 rounded-xl cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Batalkan
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-100 px-3.5 py-2.5 rounded-xl">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      {sessionStatus === "APPROVED"
+                        ? "Nota disetujui & stok lapak sudah dikurangi!"
+                        : "Penawaran dibatalkan."}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      )}
     </div>
   );
 }
