@@ -54,38 +54,85 @@ interface Offer {
   approval_status: string;
 }
 
-const MARKET_INFO: Record<
-  string,
-  { price: number; date: string; img: string }
-> = {
-  "Cabe Rawit Merah": {
-    price: 61648,
-    date: "27 Des 2026",
-    img: "https://unsplash.com",
-  },
-  "Cabe Merah Besar": {
-    price: 61953,
-    date: "27 Des 2026",
-    img: "https://unsplash.com",
-  },
-  Buncis: { price: 13631, date: "27 Des 2026", img: "https://unsplash.com" },
-  Tomat: { price: 17244, date: "27 Des 2026", img: "https://unsplash.com" },
-  "Bawang Merah": {
-    price: 31489,
-    date: "27 Des 2026",
-    img: "https://unsplash.com",
-  },
-  "Bawang Putih": {
-    price: 27927,
-    date: "27 Des 2026",
-    img: "https://unsplash.com",
-  },
-  Kentang: { price: 16982, date: "27 Des 2026", img: "https://unsplash.com" },
-  "Telur Ayam Ras": {
-    price: 26477,
-    date: "27 Des 2026",
-    img: "https://unsplash.com",
-  },
+interface PricePoint {
+  date: string;
+  price: number;
+}
+
+// Data cadangan lengkap 7 hari dari CSV SISKAPERBAPO Jatim (21–27 Des 2026)
+const DEFAULT_HISTORY: Record<string, PricePoint[]> = {
+  "Cabe Rawit Merah": [
+    { date: "2026-12-21", price: 64262 },
+    { date: "2026-12-22", price: 63851 },
+    { date: "2026-12-23", price: 61993 },
+    { date: "2026-12-24", price: 60924 },
+    { date: "2026-12-25", price: 60904 },
+    { date: "2026-12-26", price: 60691 },
+    { date: "2026-12-27", price: 61648 },
+  ],
+  "Cabe Merah Besar": [
+    { date: "2026-12-21", price: 61039 },
+    { date: "2026-12-22", price: 62491 },
+    { date: "2026-12-23", price: 63098 },
+    { date: "2026-12-24", price: 63413 },
+    { date: "2026-12-25", price: 63033 },
+    { date: "2026-12-26", price: 62169 },
+    { date: "2026-12-27", price: 61953 },
+  ],
+  Buncis: [
+    { date: "2026-12-21", price: 14930 },
+    { date: "2026-12-22", price: 14513 },
+    { date: "2026-12-23", price: 14426 },
+    { date: "2026-12-24", price: 13975 },
+    { date: "2026-12-25", price: 13891 },
+    { date: "2026-12-26", price: 13710 },
+    { date: "2026-12-27", price: 13631 },
+  ],
+  Tomat: [
+    { date: "2026-12-21", price: 13993 },
+    { date: "2026-12-22", price: 14871 },
+    { date: "2026-12-23", price: 15468 },
+    { date: "2026-12-24", price: 16232 },
+    { date: "2026-12-25", price: 16672 },
+    { date: "2026-12-26", price: 17007 },
+    { date: "2026-12-27", price: 17244 },
+  ],
+  "Bawang Merah": [
+    { date: "2026-12-21", price: 31150 },
+    { date: "2026-12-22", price: 31282 },
+    { date: "2026-12-23", price: 31233 },
+    { date: "2026-12-24", price: 31413 },
+    { date: "2026-12-25", price: 31387 },
+    { date: "2026-12-26", price: 31413 },
+    { date: "2026-12-27", price: 31489 },
+  ],
+  "Bawang Putih": [
+    { date: "2026-12-21", price: 27887 },
+    { date: "2026-12-22", price: 27917 },
+    { date: "2026-12-23", price: 27950 },
+    { date: "2026-12-24", price: 27944 },
+    { date: "2026-12-25", price: 27970 },
+    { date: "2026-12-26", price: 27949 },
+    { date: "2026-12-27", price: 27927 },
+  ],
+  Kentang: [
+    { date: "2026-12-21", price: 16873 },
+    { date: "2026-12-22", price: 16959 },
+    { date: "2026-12-23", price: 16989 },
+    { date: "2026-12-24", price: 17004 },
+    { date: "2026-12-25", price: 17031 },
+    { date: "2026-12-26", price: 17043 },
+    { date: "2026-12-27", price: 16982 },
+  ],
+  "Telur Ayam Ras": [
+    { date: "2026-12-21", price: 26751 },
+    { date: "2026-12-22", price: 26714 },
+    { date: "2026-12-23", price: 26641 },
+    { date: "2026-12-24", price: 26595 },
+    { date: "2026-12-25", price: 26551 },
+    { date: "2026-12-26", price: 26492 },
+    { date: "2026-12-27", price: 26477 },
+  ],
 };
 
 const FALLBACK_INVENTORY: InventoryItem[] = [
@@ -131,8 +178,155 @@ const FALLBACK_INVENTORY: InventoryItem[] = [
   },
 ];
 
+// Komponen Gambar Vektor Lokal (100% Anti-Broken Image)
+function CommodityImage({ name }: { name: string }) {
+  const lower = name.toLowerCase();
+  if (lower.includes("rawit") || lower.includes("cabe")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <path
+            d="M44 12 C48 8, 54 10, 52 15"
+            stroke="#15803d"
+            strokeWidth="4"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M46 15 C50 28, 36 52, 14 50 C10 49, 11 44, 16 42 C30 37, 36 24, 41 14 Z"
+            fill="#dc2626"
+          />
+          <path
+            d="M42 18 C43 26, 34 40, 20 44"
+            stroke="#fca5a5"
+            strokeWidth="2"
+            fill="none"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+  if (lower.includes("buncis")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <path
+            d="M16 48 C24 32, 36 20, 48 14"
+            stroke="#16a34a"
+            strokeWidth="7"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            d="M22 52 C32 38, 42 26, 52 22"
+            stroke="#22c55e"
+            strokeWidth="6"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <circle cx="28" cy="36" r="2" fill="#bbf7d0" />
+          <circle cx="35" cy="29" r="2" fill="#bbf7d0" />
+          <circle cx="42" cy="22" r="2" fill="#bbf7d0" />
+        </svg>
+      </div>
+    );
+  }
+  if (lower.includes("tomat")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <circle cx="32" cy="35" r="18" fill="#ef4444" />
+          <path
+            d="M32 17 L26 12 M32 17 L38 12 M32 17 L32 10 M24 19 L32 17 L40 19"
+            stroke="#15803d"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <circle cx="25" cy="29" r="3" fill="#fca5a5" opacity="0.7" />
+        </svg>
+      </div>
+    );
+  }
+  if (lower.includes("bawang merah")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <path
+            d="M32 12 C32 18, 48 24, 48 38 C48 48, 40 53, 32 53 C24 53, 16 48, 16 38 C16 24, 32 18, 32 12 Z"
+            fill="#9333ea"
+          />
+          <path
+            d="M32 16 C32 26, 38 36, 34 50 M32 16 C28 28, 24 38, 28 50"
+            stroke="#e9d5ff"
+            strokeWidth="1.5"
+            fill="none"
+          />
+        </svg>
+      </div>
+    );
+  }
+  if (lower.includes("bawang putih")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <path
+            d="M32 12 C34 20, 49 25, 49 39 C49 48, 41 52, 32 52 C23 52, 15 48, 15 39 C15 25, 30 20, 32 12 Z"
+            fill="#fef3c7"
+            stroke="#d97706"
+            strokeWidth="2"
+          />
+          <path
+            d="M32 16 C35 28, 37 38, 35 50 M32 16 C29 28, 27 38, 29 50"
+            stroke="#d97706"
+            strokeWidth="1.5"
+            fill="none"
+          />
+        </svg>
+      </div>
+    );
+  }
+  if (lower.includes("kentang")) {
+    return (
+      <div className="w-16 h-16 rounded-xl bg-yellow-50 border border-yellow-200 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 64 64" className="w-11 h-11">
+          <ellipse
+            cx="32"
+            cy="34"
+            rx="20"
+            ry="14"
+            transform="rotate(-15 32 34)"
+            fill="#d97706"
+          />
+          <circle cx="24" cy="32" r="1.5" fill="#78350f" />
+          <circle cx="38" cy="30" r="1.5" fill="#78350f" />
+          <circle cx="32" cy="39" r="1.5" fill="#78350f" />
+        </svg>
+      </div>
+    );
+  }
+  return (
+    <div className="w-16 h-16 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+      <svg viewBox="0 0 64 64" className="w-11 h-11">
+        <path
+          d="M32 13 C42 13, 47 26, 47 38 C47 47, 40 52, 32 52 C24 52, 17 47, 17 38 C17 26, 22 13, 32 13 Z"
+          fill="#f59e0b"
+        />
+        <ellipse
+          cx="26"
+          cy="28"
+          rx="3"
+          ry="6"
+          transform="rotate(-20 26 28)"
+          fill="#fef3c7"
+          opacity="0.6"
+        />
+      </svg>
+    </div>
+  );
+}
+
 export default function PanenSyncApp() {
-  // State Autentikasi 2 Langkah (Email -> Kode OTP -> Dashboard)
   const [authStep, setAuthStep] = useState<"LOGIN" | "OTP" | "AUTHENTICATED">(
     "LOGIN",
   );
@@ -150,6 +344,11 @@ export default function PanenSyncApp() {
     email: string;
   } | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [marketHistory, setMarketHistory] =
+    useState<Record<string, PricePoint[]>>(DEFAULT_HISTORY);
+  const [selectedDates, setSelectedDates] = useState<Record<number, string>>(
+    {},
+  );
   const [loadingInit, setLoadingInit] = useState(true);
   const [apiConnected, setApiConnected] = useState(true);
 
@@ -193,7 +392,6 @@ export default function PanenSyncApp() {
       setServerOtpHint(data.demo_otp_preview || null);
       setAuthStep("OTP");
     } catch {
-      // Fallback kode 6 digit lokal jika server offline
       const fallbackCode = String(Math.floor(100000 + Math.random() * 900000));
       setServerOtpHint(fallbackCode);
       setAuthStep("OTP");
@@ -240,17 +438,24 @@ export default function PanenSyncApp() {
     }
   };
 
-  const fetchInventory = async () => {
+  const fetchInventoryAndHistory = async () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
     try {
-      const res = await fetch(`${API_URL}/api/inventory`, {
-        signal: controller.signal,
-      });
+      const [invRes, histRes] = await Promise.all([
+        fetch(`${API_URL}/api/inventory`, { signal: controller.signal }),
+        fetch(`${API_URL}/api/market-history`, {
+          signal: controller.signal,
+        }).catch(() => null),
+      ]);
       clearTimeout(timeoutId);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setInventory(data.length > 0 ? data : FALLBACK_INVENTORY);
+      if (!invRes.ok) throw new Error();
+      const invData = await invRes.json();
+      setInventory(invData.length > 0 ? invData : FALLBACK_INVENTORY);
+      if (histRes && histRes.ok) {
+        const histData = await histRes.json();
+        if (Object.keys(histData).length > 0) setMarketHistory(histData);
+      }
       setApiConnected(true);
     } catch {
       clearTimeout(timeoutId);
@@ -262,7 +467,7 @@ export default function PanenSyncApp() {
   };
 
   useEffect(() => {
-    if (authStep === "AUTHENTICATED") fetchInventory();
+    if (authStep === "AUTHENTICATED") fetchInventoryAndHistory();
   }, [authStep]);
 
   const handleAddInventory = async (e: React.FormEvent) => {
@@ -280,7 +485,7 @@ export default function PanenSyncApp() {
         }),
       });
       if (!res.ok) throw new Error();
-      await fetchInventory();
+      await fetchInventoryAndHistory();
     } catch {
       setInventory((prev) => [
         ...prev,
@@ -335,7 +540,7 @@ export default function PanenSyncApp() {
         setOffer(data.offer);
         setEditedPrice(data.offer.proposed_price_per_kg);
       }
-      if (data.status === "APPROVED") await fetchInventory();
+      if (data.status === "APPROVED") await fetchInventoryAndHistory();
     } catch {
       const floor = Math.round(
         item.cost_price_per_kg * (1 + minMarginPct / 100),
@@ -398,7 +603,7 @@ export default function PanenSyncApp() {
         setLogs(data.logs || logs);
         setSessionStatus(data.status);
         if (data.offer) setOffer(data.offer);
-        await fetchInventory();
+        await fetchInventoryAndHistory();
       } else {
         setSessionStatus(action === "APPROVE" ? "APPROVED" : "REJECTED");
         if (offer)
@@ -419,13 +624,13 @@ export default function PanenSyncApp() {
     setShockAlert(null);
     setLogs([]);
     setOffer(null);
+    setSelectedDates({});
     try {
       await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
     } catch {}
-    await fetchInventory();
+    await fetchInventoryAndHistory();
   };
 
-  // --- HALAMAN 1: LOGIN EMAIL & NAMA LAPAK (FONT HITAM TEGAS) ---
   if (authStep === "LOGIN") {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-100 flex items-center justify-center p-4 text-slate-900">
@@ -522,7 +727,6 @@ export default function PanenSyncApp() {
     );
   }
 
-  // --- HALAMAN 2: VERIFIKASI KODE OTP 6 DIGIT DARI EMAIL ---
   if (authStep === "OTP") {
     return (
       <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-100 flex items-center justify-center p-4 text-slate-900">
@@ -599,7 +803,6 @@ export default function PanenSyncApp() {
     );
   }
 
-  // --- HALAMAN 3: DASHBOARD UTAMA LAPAK ---
   const criticalCount = inventory.filter((i) => i.shelf_life_days <= 3).length;
   const totalStockKg = inventory.reduce((acc, i) => acc + i.stock_kg, 0);
 
@@ -622,8 +825,8 @@ export default function PanenSyncApp() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                Akun Terverifikasi: {merchant?.email} • Rujukan Harga
-                SISKAPERBAPO Jatim (27 Des 2026)
+                Akun: {merchant?.email} • Dataset Historis SISKAPERBAPO Jatim
+                (21–27 Des 2026)
               </p>
             </div>
           </div>
@@ -757,11 +960,11 @@ export default function PanenSyncApp() {
             </div>
           </div>
 
-          {/* Daftar Stok + Form Input Barang */}
+          {/* Daftar Stok + Pemilih Tanggal CSV */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <h2 className="font-bold text-sm text-slate-900">
-                Stok Hasil Panen & Perbandingan Harga Pasar
+                Stok Hasil Panen & Cek Harga Pasar per Tanggal
               </h2>
               <button
                 type="button"
@@ -785,12 +988,12 @@ export default function PanenSyncApp() {
                     value={newComm}
                     onChange={(e) => {
                       setNewComm(e.target.value);
-                      if (MARKET_INFO[e.target.value])
-                        setNewPrice(MARKET_INFO[e.target.value].price);
+                      const h = marketHistory[e.target.value];
+                      if (h?.length) setNewPrice(h[h.length - 1].price);
                     }}
                     className="w-full bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5"
                   >
-                    {Object.keys(MARKET_INFO).map((k) => (
+                    {Object.keys(DEFAULT_HISTORY).map((k) => (
                       <option key={k} value={k}>
                         {k}
                       </option>
@@ -866,26 +1069,27 @@ export default function PanenSyncApp() {
                 Memuat data lapak...
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
                 {inventory.map((item) => {
-                  const info = MARKET_INFO[item.commodity_name] || {
-                    price: item.current_price_per_kg,
-                    date: "27 Des 2026",
-                    img: "https://unsplash.com",
-                  };
+                  const series = marketHistory[item.commodity_name] ||
+                    DEFAULT_HISTORY[item.commodity_name] || [
+                      { date: "2026-12-27", price: item.current_price_per_kg },
+                    ];
+                  const activeDate =
+                    selectedDates[item.id] || series[series.length - 1].date;
+                  const activePoint =
+                    series.find((p) => p.date === activeDate) ||
+                    series[series.length - 1];
                   const isCritical = item.shelf_life_days <= 3;
+
                   return (
                     <div
                       key={item.id}
                       className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
                     >
                       <div className="flex items-start gap-3.5">
-                        <img
-                          src={info.img}
-                          alt={item.commodity_name}
-                          className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
-                        />
-                        <div className="space-y-1">
+                        <CommodityImage name={item.commodity_name} />
+                        <div className="space-y-1.5">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-bold text-slate-900 text-sm">
                               {item.commodity_name}
@@ -918,17 +1122,36 @@ export default function PanenSyncApp() {
                               </strong>
                             </span>
                           </div>
-                          <div className="inline-flex items-center gap-2 text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-0.5 rounded-md">
-                            <Tag className="w-3 h-3" />
+
+                          {/* Badge Harga Pasar + Dropdown Tanggal Interaktif */}
+                          <div className="inline-flex items-center gap-2 text-[11px] bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg flex-wrap">
+                            <Tag className="w-3 h-3 text-blue-600 shrink-0" />
                             <span>
                               Harga Pasar Jatim:{" "}
                               <strong>
-                                Rp{info.price.toLocaleString("id-ID")}/kg
+                                Rp{activePoint.price.toLocaleString("id-ID")}/kg
                               </strong>
                             </span>
-                            <span className="text-blue-600 flex items-center gap-0.5">
-                              <Calendar className="w-3 h-3" /> {info.date}
-                            </span>
+                            <label className="inline-flex items-center gap-1 bg-white border border-blue-300 rounded px-1.5 py-0.5 text-blue-800 font-semibold cursor-pointer">
+                              <Calendar className="w-3 h-3 text-blue-600" />
+                              <select
+                                aria-label="Pilih tanggal harga pasar"
+                                value={activeDate}
+                                onChange={(e) =>
+                                  setSelectedDates((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value,
+                                  }))
+                                }
+                                className="bg-transparent text-blue-900 font-semibold text-[11px] focus:outline-none cursor-pointer"
+                              >
+                                {series.map((pt) => (
+                                  <option key={pt.date} value={pt.date}>
+                                    {pt.date}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
                           </div>
                         </div>
                       </div>

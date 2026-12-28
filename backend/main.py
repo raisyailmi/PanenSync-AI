@@ -273,6 +273,26 @@ def list_market_prices(db: Session = Depends(get_db)):
         prices = db.query(MarketPrice).all()
     return prices
 
+@app.get("/api/market-history")
+def get_market_history():
+    import pandas as pd
+    csv_path = os.path.join(os.path.dirname(__file__), "data", "siskaperbapo_jatim.csv")
+    history: dict[str, list[dict]] = {}
+    try:
+        df = pd.read_csv(csv_path)
+        df["clean_name"] = df["komoditas"].str.replace(r"\s*\(?/.*$", "", regex=True).str.strip()
+        df["harga"] = pd.to_numeric(df["harga"], errors="coerce")
+        df = df.dropna(subset=["harga"]).sort_values("tanggal")
+        for _, row in df.iterrows():
+            name = row["clean_name"]
+            history.setdefault(name, []).append({
+                "date": str(row["tanggal"]),
+                "price": float(row["harga"])
+            })
+    except Exception as e:
+        print(f"Error baca riwayat CSV: {e}")
+    return history
+
 @app.post("/api/demo/reset")
 def reset_demo_data(db: Session = Depends(get_db)):
     seed_initial_data(db, force_reset=True)
