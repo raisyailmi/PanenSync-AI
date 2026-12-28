@@ -268,6 +268,35 @@ def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
     db.refresh(new_item)
     return new_item
 
+class InventoryUpdate(BaseModel):
+    stock_kg: float
+    cost_price_per_kg: float
+    current_price_per_kg: float
+    shelf_life_days: int
+
+@app.put("/api/inventory/{inventory_id}")
+def update_inventory(inventory_id: int, payload: InventoryUpdate, db: Session = Depends(get_db)):
+    item = db.query(Inventory).filter(Inventory.id == inventory_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Barang tidak ditemukan")
+    item.stock_kg = payload.stock_kg
+    item.cost_price_per_kg = payload.cost_price_per_kg
+    item.current_price_per_kg = payload.current_price_per_kg
+    item.shelf_life_days = payload.shelf_life_days
+    item.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(item)
+    return item
+
+@app.delete("/api/inventory/{inventory_id}")
+def delete_inventory(inventory_id: int, db: Session = Depends(get_db)):
+    item = db.query(Inventory).filter(Inventory.id == inventory_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Barang tidak ditemukan")
+    db.delete(item)
+    db.commit()
+    return {"status": "deleted", "id": inventory_id}
+
 @app.get("/api/market-prices")
 def list_market_prices(db: Session = Depends(get_db)):
     prices = db.query(MarketPrice).all()

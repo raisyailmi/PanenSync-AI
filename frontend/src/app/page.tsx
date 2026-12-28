@@ -28,6 +28,9 @@ import {
   ArrowLeft,
   Camera,
   ChevronRight,
+  Pencil,
+  Trash2,
+  Check,
 } from "lucide-react";
 import {
   InventoryItem,
@@ -81,6 +84,7 @@ export default function PanenSyncApp() {
     name: string;
     market: string;
     email: string;
+    isDemo: boolean;
   } | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [marketHistory, setMarketHistory] =
@@ -99,12 +103,20 @@ export default function PanenSyncApp() {
     Record<number, VisionReport>
   >({});
 
+  // Form Tambah Barang Baru
   const [showAddForm, setShowAddForm] = useState(false);
   const [newComm, setNewComm] = useState("Cabe Rawit Merah");
   const [newStock, setNewStock] = useState(25);
   const [newCost, setNewCost] = useState(45000);
   const [newPrice, setNewPrice] = useState(61600);
   const [newLife, setNewLife] = useState(2);
+
+  // State Edit Barang Inline
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editStock, setEditStock] = useState(0);
+  const [editCost, setEditCost] = useState(0);
+  const [editPrice, setEditPrice] = useState(0);
+  const [editLife, setEditLife] = useState(2);
 
   const [minMarginPct, setMinMarginPct] = useState(10);
   const [autoApproveLimit, setAutoApproveLimit] = useState(500000);
@@ -146,6 +158,15 @@ export default function PanenSyncApp() {
     }
   };
 
+  const enterAsRealMerchant = (name: string, market: string, email: string) => {
+    setMerchant({ name, market, email, isDemo: false });
+    // Pedagang baru mulai dari lapak kosong & form input otomatis terbuka!
+    setInventory([]);
+    setShowAddForm(true);
+    setLoadingInit(false);
+    setAuthStep("AUTHENTICATED");
+  };
+
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -159,22 +180,16 @@ export default function PanenSyncApp() {
       const data = await res.json();
       if (!res.ok) {
         if (serverOtpHint && otpInput.trim() === serverOtpHint) {
-          setMerchant({
-            name: loginName || "Juragan Sayur Makmur",
-            market: loginMarket,
-            email: loginEmail,
-          });
-          setAuthStep("AUTHENTICATED");
+          enterAsRealMerchant(
+            loginName || "Juragan Sayur Makmur",
+            loginMarket,
+            loginEmail,
+          );
           return;
         }
         throw new Error(data.detail || "Kode OTP tidak cocok");
       }
-      setMerchant({
-        name: data.merchant_name,
-        market: data.market_location,
-        email: data.email,
-      });
-      setAuthStep("AUTHENTICATED");
+      enterAsRealMerchant(data.merchant_name, data.market_location, data.email);
     } catch (err: unknown) {
       setAuthError(
         err instanceof Error ? err.message : "Kode verifikasi salah.",
@@ -213,8 +228,90 @@ export default function PanenSyncApp() {
   };
 
   useEffect(() => {
-    if (authStep === "AUTHENTICATED") fetchInventoryAndHistory();
-  }, [authStep]);
+    if (authStep === "AUTHENTICATED" && merchant?.isDemo) {
+      fetchInventoryAndHistory();
+    }
+  }, [authStep, merchant?.isDemo]);
+
+  const handleAddInventory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await fetch(`${API_URL}/api/inventory`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commodity_name: newComm,
+          stock_kg: Number(newStock),
+          cost_price_per_kg: Number(newCost),
+          current_price_per_kg: Number(newPrice),
+          shelf_life_days: Number(newLife),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      const created = await res.json();
+      setInventory((prev) => [...prev, created]);
+      setApiConnected(true);
+    } catch {
+      setInventory((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          commodity_name: newComm,
+          stock_kg: Number(newStock),
+          cost_price_per_kg: Number(newCost),
+          current_price_per_kg: Number(newPrice),
+          shelf_life_days: Number(newLife),
+          freshness_score: 0.9,
+        },
+      ]);
+    }
+    setShowAddForm(false);
+  };
+
+  const startEditItem = (item: InventoryItem) => {
+    setEditingId(item.id);
+    setEditStock(item.stock_kg);
+    setEditCost(item.cost_price_per_kg);
+    setEditPrice(item.current_price_per_kg);
+    setEditLife(item.shelf_life_days);
+  };
+
+  const handleSaveEdit = async (id: number) => {
+    try {
+      const res = await fetch(`${API_URL}/api/inventory/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stock_kg: Number(editStock),
+          cost_price_per_kg: Number(editCost),
+          current_price_per_kg: Number(editPrice),
+          shelf_life_days: Number(editLife),
+        }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {}
+    setInventory((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              stock_kg: Number(editStock),
+              cost_price_per_kg: Number(editCost),
+              current_price_per_kg: Number(editPrice),
+              shelf_life_days: Number(editLife),
+            }
+          : item,
+      ),
+    );
+    setEditingId(null);
+  };
+
+  const handleDeleteItem = async (id: number) => {
+    try {
+      await fetch(`${API_URL}/api/inventory/${id}`, { method: "DELETE" });
+    } catch {}
+    setInventory((prev) => prev.filter((item) => item.id !== id));
+  };
 
   const handlePhotoUpload = async (item: InventoryItem, file: File) => {
     setAnalyzingPhotoId(item.id);
@@ -242,7 +339,17 @@ export default function PanenSyncApp() {
             preview_url: base64Str,
           },
         }));
-        await fetchInventoryAndHistory();
+        setInventory((prev) =>
+          prev.map((inv) =>
+            inv.id === item.id
+              ? {
+                  ...inv,
+                  shelf_life_days: data.estimated_shelf_life_days,
+                  freshness_score: data.freshness_percent / 100,
+                }
+              : inv,
+          ),
+        );
       } catch {
         const estDays = item.shelf_life_days > 2 ? 2 : 1;
         setVisionReports((prev) => ({
@@ -271,39 +378,6 @@ export default function PanenSyncApp() {
       }
     };
     reader.readAsDataURL(file);
-  };
-
-  const handleAddInventory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch(`${API_URL}/api/inventory`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          commodity_name: newComm,
-          stock_kg: Number(newStock),
-          cost_price_per_kg: Number(newCost),
-          current_price_per_kg: Number(newPrice),
-          shelf_life_days: Number(newLife),
-        }),
-      });
-      if (!res.ok) throw new Error();
-      await fetchInventoryAndHistory();
-    } catch {
-      setInventory((prev) => [
-        ...prev,
-        {
-          id: Date.now(),
-          commodity_name: newComm,
-          stock_kg: Number(newStock),
-          cost_price_per_kg: Number(newCost),
-          current_price_per_kg: Number(newPrice),
-          shelf_life_days: Number(newLife),
-          freshness_score: 0.85,
-        },
-      ]);
-    }
-    setShowAddForm(false);
   };
 
   const handleTriggerAgent = async (item: InventoryItem, isShock = false) => {
@@ -345,7 +419,21 @@ export default function PanenSyncApp() {
         setOffer(data.offer);
         setEditedPrice(data.offer.proposed_price_per_kg);
       }
-      if (data.status === "APPROVED") await fetchInventoryAndHistory();
+      if (data.status === "APPROVED") {
+        setInventory((prev) =>
+          prev.map((inv) =>
+            inv.id === item.id
+              ? {
+                  ...inv,
+                  stock_kg: Math.max(
+                    0,
+                    inv.stock_kg - (data.offer?.bundle_quantity_kg || 0),
+                  ),
+                }
+              : inv,
+          ),
+        );
+      }
     } catch {
       const floor = Math.round(
         item.cost_price_per_kg * (1 + minMarginPct / 100),
@@ -386,6 +474,15 @@ export default function PanenSyncApp() {
       });
       setEditedPrice(promo);
       setSessionStatus(auto ? "APPROVED" : "WAITING_APPROVAL");
+      if (auto) {
+        setInventory((prev) =>
+          prev.map((inv) =>
+            inv.id === item.id
+              ? { ...inv, stock_kg: Math.max(0, inv.stock_kg - qty) }
+              : inv,
+          ),
+        );
+      }
     }
   };
 
@@ -408,16 +505,46 @@ export default function PanenSyncApp() {
         setLogs(data.logs || logs);
         setSessionStatus(data.status);
         if (data.offer) setOffer(data.offer);
-        await fetchInventoryAndHistory();
+        if (action === "APPROVE" && offer) {
+          setInventory((prev) =>
+            prev.map((inv) =>
+              inv.commodity_name === activeCommodity
+                ? {
+                    ...inv,
+                    stock_kg: Math.max(
+                      0,
+                      inv.stock_kg - offer.bundle_quantity_kg,
+                    ),
+                  }
+                : inv,
+            ),
+          );
+        }
       } else {
         setSessionStatus(action === "APPROVE" ? "APPROVED" : "REJECTED");
-        if (offer)
+        if (offer) {
           setOffer({
             ...offer,
             proposed_price_per_kg: editedPrice,
             total_revenue: editedPrice * offer.bundle_quantity_kg,
             approval_status: action === "APPROVE" ? "APPROVED" : "REJECTED",
           });
+          if (action === "APPROVE") {
+            setInventory((prev) =>
+              prev.map((inv) =>
+                inv.commodity_name === activeCommodity
+                  ? {
+                      ...inv,
+                      stock_kg: Math.max(
+                        0,
+                        inv.stock_kg - offer.bundle_quantity_kg,
+                      ),
+                    }
+                  : inv,
+              ),
+            );
+          }
+        }
       }
     } finally {
       setSubmitting(false);
@@ -432,10 +559,15 @@ export default function PanenSyncApp() {
     setSelectedDates({});
     setVisionReports({});
     setViewMode("DASHBOARD");
-    try {
-      await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
-    } catch {}
-    await fetchInventoryAndHistory();
+    if (merchant?.isDemo) {
+      try {
+        await fetch(`${API_URL}/api/demo/reset`, { method: "POST" });
+      } catch {}
+      await fetchInventoryAndHistory();
+    } else {
+      setInventory([]);
+      setShowAddForm(true);
+    }
   };
 
   if (authStep === "LOGIN") {
@@ -456,7 +588,7 @@ export default function PanenSyncApp() {
           <form onSubmit={handleRequestOtp} className="space-y-4 text-sm">
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
-                Email Pedagang (Untuk Kode Verifikasi)
+                Email Pedagang (Mulai dari Lapak Kosong Asli)
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -507,7 +639,7 @@ export default function PanenSyncApp() {
           </form>
           <div className="border-t border-slate-200 pt-4 text-center space-y-2">
             <p className="text-[11px] text-slate-500">
-              Untuk pengujian cepat tanpa verifikasi email:
+              Untuk pengujian cepat dengan data stok contoh:
             </p>
             <button
               type="button"
@@ -516,12 +648,13 @@ export default function PanenSyncApp() {
                   name: "Lapak Demo Juri (Juragan Sayur)",
                   market: "Pasar Gadang Malang",
                   email: "demo@panensync.ai",
+                  isDemo: true,
                 });
                 setAuthStep("AUTHENTICATED");
               }}
               className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer"
             >
-              Masuk Instan (Akun Demo Juri Tanpa Daftar)
+              Masuk Instan (Akun Demo Juri Siap Uji)
             </button>
           </div>
         </div>
@@ -634,18 +767,20 @@ export default function PanenSyncApp() {
               )}
               {apiConnected ? "Online" : "Lokal"}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const s = [...inventory].sort(
-                  (a, b) => a.shelf_life_days - b.shelf_life_days,
-                );
-                if (s[0]) handleTriggerAgent(s[0], true);
-              }}
-              className="flex items-center gap-1 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 px-3 py-2 rounded-lg cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" /> Simulasi Pasar Anjlok
-            </button>
+            {inventory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const s = [...inventory].sort(
+                    (a, b) => a.shelf_life_days - b.shelf_life_days,
+                  );
+                  if (s[0]) handleTriggerAgent(s[0], true);
+                }}
+                className="flex items-center gap-1 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 px-3 py-2 rounded-lg cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5" /> Simulasi Pasar Anjlok
+              </button>
+            )}
             <button
               type="button"
               onClick={handleReset}
@@ -872,7 +1007,9 @@ export default function PanenSyncApp() {
               </div>
               <button
                 type="button"
-                onClick={() => setViewMode("CRITICAL_DETAIL")}
+                onClick={() =>
+                  criticalItems.length > 0 && setViewMode("CRITICAL_DETAIL")
+                }
                 className="text-left bg-amber-50/70 hover:bg-amber-100/80 p-3.5 rounded-2xl border-2 border-amber-300 transition cursor-pointer group"
               >
                 <span className="text-[11px] text-amber-800 font-semibold flex justify-between items-center">
@@ -883,9 +1020,11 @@ export default function PanenSyncApp() {
                   <p className="text-lg font-bold text-amber-800">
                     {criticalItems.length} Barang
                   </p>
-                  <span className="inline-flex items-center text-[10px] font-bold text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded-full">
-                    Detail <ChevronRight className="w-3 h-3" />
-                  </span>
+                  {criticalItems.length > 0 && (
+                    <span className="inline-flex items-center text-[10px] font-bold text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded-full">
+                      Detail <ChevronRight className="w-3 h-3" />
+                    </span>
+                  )}
                 </div>
               </button>
               <div className="bg-emerald-600 text-white p-3.5 rounded-2xl">
@@ -897,17 +1036,28 @@ export default function PanenSyncApp() {
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
                 <h2 className="font-bold text-sm text-slate-900">
-                  Stok Hasil Panen & Cek Harga Pasar per Tanggal
+                  Stok Hasil Panen Lapak Anda
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(!showAddForm)}
-                  className="inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Tambah Stok Barang
-                </button>
+                <div className="flex items-center gap-2">
+                  {inventory.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={fetchInventoryAndHistory}
+                      className="text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      Isi Contoh Data Pasar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(!showAddForm)}
+                    className="inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tambah Stok Barang
+                  </button>
+                </div>
               </div>
 
               {showAddForm && (
@@ -1003,6 +1153,18 @@ export default function PanenSyncApp() {
                 <div className="p-8 text-center text-slate-400 text-xs">
                   Memuat data lapak...
                 </div>
+              ) : inventory.length === 0 ? (
+                <div className="p-10 text-center space-y-2">
+                  <p className="text-sm font-bold text-slate-800">
+                    Lapak Anda Masih Kosong (0 Barang)
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Silakan isi form hijau di atas untuk menambahkan stok hasil
+                    panen Anda yang sebenarnya, atau klik{" "}
+                    <strong>&ldquo;Isi Contoh Data Pasar&rdquo;</strong> untuk
+                    simulasi cepat.
+                  </p>
+                </div>
               ) : (
                 <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
                   {inventory.map((item) => {
@@ -1020,13 +1182,14 @@ export default function PanenSyncApp() {
                       series[series.length - 1];
                     const isCritical = item.shelf_life_days <= 3;
                     const report = visionReports[item.id];
+                    const isEditing = editingId === item.id;
 
                     return (
                       <div
                         key={item.id}
                         className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emerald-50/30 transition"
                       >
-                        <div className="flex items-start gap-3.5">
+                        <div className="flex items-start gap-3.5 flex-1">
                           {report?.preview_url ? (
                             <img
                               src={report.preview_url}
@@ -1036,7 +1199,7 @@ export default function PanenSyncApp() {
                           ) : (
                             <CommodityImage name={item.commodity_name} />
                           )}
-                          <div className="space-y-1.5">
+                          <div className="space-y-1.5 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <h3 className="font-bold text-slate-900 text-sm">
                                 {item.commodity_name}
@@ -1046,37 +1209,134 @@ export default function PanenSyncApp() {
                               >
                                 Tahan {item.shelf_life_days} Hari
                               </span>
+                              {/* Tombol Edit & Hapus Stok */}
+                              {!isEditing && (
+                                <div className="inline-flex items-center gap-1 ml-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditItem(item)}
+                                    className="p-1 text-slate-400 hover:text-emerald-700 rounded cursor-pointer"
+                                    title="Ubah Stok & Harga"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteItem(item.id)}
+                                    className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer"
+                                    title="Hapus Barang"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                             </div>
-                            <div className="text-xs text-slate-600 flex flex-wrap gap-x-3">
-                              <span>
-                                Stok: <strong>{item.stock_kg} kg</strong>
-                              </span>
-                              <span>
-                                Modal:{" "}
-                                <strong>
-                                  Rp
-                                  {item.cost_price_per_kg.toLocaleString(
-                                    "id-ID",
-                                  )}
-                                </strong>
-                              </span>
-                              <span>
-                                Jual Anda:{" "}
-                                <strong className="text-slate-900">
-                                  Rp
-                                  {item.current_price_per_kg.toLocaleString(
-                                    "id-ID",
-                                  )}
-                                  /kg
-                                </strong>
-                              </span>
-                            </div>
+
+                            {isEditing ? (
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-900">
+                                <div>
+                                  <span className="block text-slate-500">
+                                    Stok (kg)
+                                  </span>
+                                  <input
+                                    type="number"
+                                    value={editStock}
+                                    onChange={(e) =>
+                                      setEditStock(Number(e.target.value))
+                                    }
+                                    className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 font-bold"
+                                  />
+                                </div>
+                                <div>
+                                  <span className="block text-slate-500">
+                                    Modal/kg
+                                  </span>
+                                  <input
+                                    type="number"
+                                    value={editCost}
+                                    onChange={(e) =>
+                                      setEditCost(Number(e.target.value))
+                                    }
+                                    className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 font-bold"
+                                  />
+                                </div>
+                                <div>
+                                  <span className="block text-slate-500">
+                                    Jual/kg
+                                  </span>
+                                  <input
+                                    type="number"
+                                    value={editPrice}
+                                    onChange={(e) =>
+                                      setEditPrice(Number(e.target.value))
+                                    }
+                                    className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 font-bold"
+                                  />
+                                </div>
+                                <div>
+                                  <span className="block text-slate-500">
+                                    Tahan (Hari)
+                                  </span>
+                                  <input
+                                    type="number"
+                                    value={editLife}
+                                    onChange={(e) =>
+                                      setEditLife(Number(e.target.value))
+                                    }
+                                    className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 font-bold"
+                                  />
+                                </div>
+                                <div className="col-span-2 sm:col-span-4 flex justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(null)}
+                                    className="px-2.5 py-1 text-slate-600 hover:bg-slate-200 rounded"
+                                  >
+                                    Batal
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveEdit(item.id)}
+                                    className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 text-white font-semibold rounded cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" /> Simpan
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="text-xs text-slate-600 flex flex-wrap gap-x-3">
+                                <span>
+                                  Stok: <strong>{item.stock_kg} kg</strong>
+                                </span>
+                                <span>
+                                  Modal:{" "}
+                                  <strong>
+                                    Rp
+                                    {item.cost_price_per_kg.toLocaleString(
+                                      "id-ID",
+                                    )}
+                                  </strong>
+                                </span>
+                                <span>
+                                  Jual Anda:{" "}
+                                  <strong className="text-slate-900">
+                                    Rp
+                                    {item.current_price_per_kg.toLocaleString(
+                                      "id-ID",
+                                    )}
+                                    /kg
+                                  </strong>
+                                </span>
+                              </div>
+                            )}
+
                             {report && (
                               <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                                 Foto AI ({report.freshness_percent}% segar):{" "}
                                 {report.condition_summary}
                               </p>
                             )}
+
                             <div className="inline-flex items-center gap-2 text-[11px] bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg flex-wrap">
                               <Tag className="w-3 h-3 text-blue-600 shrink-0" />
                               <span>
@@ -1172,10 +1432,9 @@ export default function PanenSyncApp() {
 
               {logs.length === 0 ? (
                 <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center text-slate-400 text-xs">
-                  Klik <strong>&ldquo;Carikan Pembeli&rdquo;</strong> pada
-                  barang di kiri atau klik kartu{" "}
-                  <strong>&ldquo;Segera Layu&rdquo;</strong> untuk mengecek
-                  kondisi foto barang dengan AI.
+                  Tambahkan atau ubah stok barang Anda di kiri, lalu klik{" "}
+                  <strong>&ldquo;Carikan Pembeli&rdquo;</strong> untuk melihat
+                  AI menghitung harga promo & menyiapkan nota.
                 </div>
               ) : (
                 <div className="space-y-3">
