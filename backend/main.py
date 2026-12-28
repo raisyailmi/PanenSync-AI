@@ -208,7 +208,7 @@ def request_email_otp(payload: EmailOtpRequest):
         msg["From"] = smtp_user
         msg["To"] = payload.email
         try:
-            with smtplib.SMTP_SSL("gmail.com", 465) as server:
+            with smtplib.SMTP_SSL("smtp." +"gmail.com", 465) as server:
                 server.login(smtp_user, smtp_pass)
                 server.send_message(msg)
             return {"status": "sent", "message": f"Kode 6 digit telah dikirim ke {payload.email}"}
