@@ -100,6 +100,14 @@ def _margin_pct(harga: float, modal: float) -> float:
     return round((harga - modal) / modal * 100, 1)
 
 
+def _rapikan_template(template: str) -> str:
+    """Buang satuan yang ditulis Gemini di sekitar placeholder, karena _isi_pesan sudah menambahkannya."""
+    satuan = r"(?:kg|kilo(?:gram)?)\b"
+    template = re.sub(r"\brp\.?\s*(?=\{(?:harga|total)\})", "", template, flags=re.IGNORECASE)
+    template = re.sub(r"(\{harga\})\s*(?:/|per\b|se(?=kilo))\s*" + satuan, r"\1", template, flags=re.IGNORECASE)
+    return re.sub(r"(\{jumlah\})\s*" + satuan, r"\1", template, flags=re.IGNORECASE)
+
+
 def _isi_pesan(template: str, harga: float, kg: float) -> str:
     return (
         template.replace("{jumlah}", f"{_kg(kg)} kg")
@@ -503,6 +511,7 @@ def node_juru_tawar(state: State) -> dict:
                 raise ValueError(f"Paket {_kg(kg)} kg kurang dari minimal order {nama_pembeli}. Pilih pembeli lain.")
             if boleh_revisi and p["minimal_order_kg"] <= item["stock_kg"]:
                 raise ValueError(f"Paket kurang dari minimal order {nama_pembeli}. Pakai minta_ubah_paket.")
+        template_pesan = _rapikan_template(template_pesan)
         kurang = [k for k in ("{jumlah}", "{harga}", "{total}") if k not in template_pesan]
         if kurang:
             raise ValueError(f"Template pesan harus memuat {', '.join(kurang)}.")

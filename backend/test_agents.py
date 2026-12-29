@@ -124,6 +124,18 @@ class TesAgen(unittest.TestCase):
         self.assertNotIn("5.000!", h["offer"]["draft_message"])
         self.assertEqual(len(self.palsu.error_terkirim()), 1)
 
+    def test_satuan_ganda_dari_gemini_dibersihkan(self):
+        for jumlah, harga, total in (
+            ("{jumlah} kg", "{harga} per kg", "Rp{total}"), ("{jumlah} kilogram", "Rp {harga}/kg", "Rp. {total}"),
+            ("{jumlah}", "{harga} per kilo", "{total}"), ("{jumlah}kg", "{harga} / Kg", "{total}"),
+            ("{jumlah}", "{harga} sekilo", "{total}"),
+        ):
+            self.sesi = str(uuid.uuid4())
+            pesan = f"Ada tomat {jumlah} harga {harga}, total {total}. Kirim per karung."
+            h = self.jalan(*ANALIS, *hitung(14000, 18), *tawar("Warung Padang", pesan))
+            self.assertEqual(h["offer"]["draft_message"],
+                             "Ada tomat 18 kg harga Rp14.000/kg, total Rp252.000. Kirim per karung.")
+
     def test_juru_tawar_minta_revisi_ke_juru_hitung(self):
         minta = [("cari_pembeli", {})], [("minta_ubah_paket", {"minimal_kg": 40, "alasan": "Swalayan minimal 40 kg."})]
         h = self.jalan(*ANALIS, *hitung(14000, 18), *minta, *hitung(13500, 40), *tawar("Swalayan Segar"), buyers=[SWALAYAN])
