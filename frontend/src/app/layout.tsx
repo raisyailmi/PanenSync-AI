@@ -13,16 +13,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PanenSync AI — Autonomous B2B Agri-Pricing & Negotiation Agent",
+  title: "PanenSync AI",
   description:
-    "Sistem Multi-Agent AI dengan Human-in-the-Loop dan Guardrail terukur untuk mencegah pembusukan stok pangan segar berbasis data pasar SISKAPERBAPO Jawa Timur.",
+    "Bantu pedagang pasar menjual stok sebelum layu, dengan harga pasar Jawa Timur.",
 };
 
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="id"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
