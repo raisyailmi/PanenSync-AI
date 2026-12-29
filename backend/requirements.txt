@@ -6,3 +6,5 @@ python-multipart
 python-dotenv
 pandas
 google-genai
+langgraph
+langgraph-checkpoint-sqlite
